@@ -1,0 +1,42 @@
+{
+  "name": "canvaschatter",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "scripts": {
+    "dev": "tsx src/index.ts",
+    "build": "tsc",
+    "start": "node dist/src/index.js",
+    "check:canvas": "tsx scripts/check-canvas.ts",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint .",
+    "test": "LOG_LEVEL=silent tsx --test tests/*.test.ts",
+    "check": "npm run typecheck && npm run lint && npm test"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "0.128.0",
+    "@slack/bolt": "5.1.0",
+    "better-sqlite3": "13.0.3",
+    "cheerio": "1.2.0",
+    "dotenv": "18.0.4",
+    "ipaddr.js": "2.5.0",
+    "luxon": "3.7.2",
+    "mammoth": "1.13.0",
+    "pdfjs-dist": "6.3.289",
+    "undici": "7.30.0",
+    "zod": "4.6.5"
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "@types/better-sqlite3": "9.6.0",
+    "@types/luxon": "3.7.5",
+    "@types/node": "26.6.3",
+    "eslint": "10.11.0",
+    "tsx": "4.23.15",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.70.1"
+  }
+}
