@@ -1,4 +1,6 @@
 import { lookup } from 'node:dns/promises';
+import type { LookupAddress } from 'node:dns';
+import type { LookupFunction } from 'node:net';
 import ipaddr from 'ipaddr.js';
 import { Agent, fetch as undiciFetch } from 'undici';
 import { CanvasError } from './client.js';
@@ -34,7 +36,7 @@ export class SafeFileDownloader implements FileDownloader {
       const address = await resolvePublicAddress(url);
       const sameOrigin = url.origin === this.canvasOrigin;
       const dispatcher = new Agent({
-        connect: { lookup: (_host, _opts, callback) => callback(null, address.address, address.family) },
+        connect: { lookup: pinnedLookup(address) },
       });
       try {
         const response = await undiciFetch(url, {
@@ -46,11 +48,15 @@ export class SafeFileDownloader implements FileDownloader {
         });
         if (response.status >= 300 && response.status < 400) {
           const location = response.headers.get('location');
+          await response.body?.cancel();
           if (!location) throw new CanvasError('invalid', 'Download redirect had no destination');
           url = new URL(location, url);
           continue;
         }
-        if (!response.ok) throw new CanvasError('network', `Download failed with HTTP ${response.status}`);
+        if (!response.ok) {
+          await response.body?.cancel();
+          throw new CanvasError('network', `Download failed with HTTP ${response.status}`);
+        }
         return await readBounded(response.body);
       } finally {
         await dispatcher.close();
@@ -58,6 +64,15 @@ export class SafeFileDownloader implements FileDownloader {
     }
     throw new CanvasError('invalid', 'Download followed too many redirects');
   }
+}
+
+// Node's automatic address-family selection requests all lookup results.
+// Preserve the validated, pinned address while honoring both callback shapes.
+export function pinnedLookup(address: LookupAddress): LookupFunction {
+  return (_host, options, callback) => {
+    if (options.all) callback(null, [address]);
+    else callback(null, address.address, address.family);
+  };
 }
 
 async function resolvePublicAddress(url: URL): Promise<{ address: string; family: number }> {

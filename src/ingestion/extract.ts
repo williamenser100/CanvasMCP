@@ -69,7 +69,9 @@ export async function extractText(data: Uint8Array, mime: string, name: string):
 }
 
 async function extractPdf(data: Uint8Array): Promise<ExtractedPage[]> {
-  const task = getDocument({ data, disableFontFace: true, useSystemFonts: false, standardFontDataUrl: STANDARD_FONTS, verbosity: 0 });
+  // Downloads arrive as Node Buffers, which pdf.js explicitly rejects.
+  // Copy into a plain typed array that pdf.js can transfer to its worker.
+  const task = getDocument({ data: new Uint8Array(data), disableFontFace: true, useSystemFonts: false, standardFontDataUrl: STANDARD_FONTS, verbosity: 0 });
   try {
     const pdf = await task.promise;
     const pages: ExtractedPage[] = [];

@@ -5,6 +5,12 @@ type Fields = Record<string, string | number | boolean | null | undefined>;
 
 // LOG_LEVEL=silent turns routine output off (used by the test suite).
 const silent = process.env.LOG_LEVEL === 'silent';
+let stderrOnly = false;
+
+// MCP stdio reserves stdout for protocol messages, including during sync.
+export function useStderrLogging(): void {
+  stderrOnly = true;
+}
 
 function line(level: string, message: string, fields?: Fields): string {
   const extra = fields ? ' ' + JSON.stringify(fields) : '';
@@ -13,7 +19,7 @@ function line(level: string, message: string, fields?: Fields): string {
 
 export const log = {
   info(message: string, fields?: Fields): void {
-    if (!silent) console.log(line('info', message, fields));
+    if (!silent) (stderrOnly ? console.error : console.log)(line('info', message, fields));
   },
   warn(message: string, fields?: Fields): void {
     if (!silent) console.warn(line('warn', message, fields));

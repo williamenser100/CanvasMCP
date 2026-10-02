@@ -235,6 +235,9 @@ export class CommandHandler {
 
 function describeSyncSummary(summary: SyncSummary): string {
   if (summary.authFailed) return TOKEN_INVALID_MESSAGE;
+  if (summary.ok && summary.partialScopes.length) {
+    return `Refresh finished: ${summary.courses} active course(s) synced; ${summary.partialScopes.length} group(s) have partial coverage. Accessible module and content links were followed. Send \`status\` for details.`;
+  }
   if (summary.ok) return `Refresh finished: ${summary.courses} active course(s) synced.`;
   if (summary.failedScopes.includes('courses')) return 'Refresh failed: the course list could not be fetched. Send `status` for details.';
   return `Refresh finished with ${summary.failedScopes.length} failed group(s); earlier data for those is kept. Send \`status\` for details.`;

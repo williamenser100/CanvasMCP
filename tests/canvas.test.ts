@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { CanvasClient, CanvasError, nextLink } from '../src/canvas/client.js';
-import { isPublicAddress, SafeFileDownloader } from '../src/canvas/download.js';
+import { isPublicAddress, pinnedLookup, SafeFileDownloader } from '../src/canvas/download.js';
 import { DateTime } from 'luxon';
 import { ALGEBRA, fakeTransport, fixtureData, ORIGIN, PROGRAMMING } from './fixtures/canvas.js';
 
@@ -121,4 +121,18 @@ test('private, loopback, and link-local addresses are not public', () => {
   for (const address of ['127.0.0.1', '10.0.0.5', '192.168.1.1', '172.16.0.1', '169.254.169.254', '::1', 'fe80::1', '::ffff:127.0.0.1', 'nonsense']) {
     assert.equal(isPublicAddress(address), false, address);
   }
+});
+
+test('pinned download lookup supports Node automatic address-family selection', () => {
+  const address = { address: '93.184.216.34', family: 4 };
+  const lookup = pinnedLookup(address);
+  lookup('canvas.example.edu', { all: true }, (error, result) => {
+    assert.equal(error, null);
+    assert.deepEqual(result, [address]);
+  });
+  lookup('canvas.example.edu', { all: false }, (error, result, family) => {
+    assert.equal(error, null);
+    assert.equal(result, address.address);
+    assert.equal(family, address.family);
+  });
 });

@@ -39,6 +39,7 @@ export interface Module {
   id: number;
   name: string;
   updated_at?: string;
+  state?: string;
 }
 
 export interface ModuleItem {
@@ -49,6 +50,7 @@ export interface ModuleItem {
   page_url?: string;
   html_url?: string;
   external_url?: string;
+  content_details?: { locked_for_user?: boolean };
 }
 
 export interface Page {
@@ -66,6 +68,7 @@ export interface FileInfo {
   display_name: string;
   filename?: string;
   content_type?: string;
+  'content-type'?: string;
   size?: number;
   // A short-lived download URL. It may carry a verifier token, so it is used
   // only for downloading and never stored, logged, or shown as a citation.

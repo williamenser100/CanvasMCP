@@ -171,6 +171,10 @@ export function fakeTransport(data: FixtureData, options: FakeTransportOptions =
     if ((match = path.match(/^\/api\/v1\/courses\/(\d+)\/modules$/))) return paginate(url, data.modules[Number(match[1])] ?? []);
     if ((match = path.match(/^\/api\/v1\/courses\/\d+\/modules\/(\d+)\/items$/))) return paginate(url, data.moduleItems[Number(match[1])] ?? []);
     if ((match = path.match(/^\/api\/v1\/courses\/(\d+)\/files$/))) return paginate(url, data.files[Number(match[1])] ?? []);
+    if ((match = path.match(/^\/api\/v1\/courses\/(\d+)\/files\/(\d+)$/))) {
+      const file = (data.files[Number(match[1])] ?? []).find(f => f.id === Number(match![2]));
+      return file ? json(file) : new Response('not found', { status: 404 });
+    }
     if (path === '/api/v1/calendar_events') {
       const codes = url.searchParams.getAll('context_codes[]');
       const events = codes.flatMap((code) => data.calendar[Number(code.replace('course_', ''))] ?? []);

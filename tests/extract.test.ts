@@ -19,6 +19,13 @@ test('PDF without selectable text yields no pages', async () => {
   assert.equal(pages.length, 0);
 });
 
+test('PDF extraction accepts downloaded Node Buffer data', async () => {
+  const data = Buffer.from(tinyPdf(['Downloaded course material']));
+  const pages = await extractText(data, 'application/pdf', 'download.pdf');
+  assert.deepEqual(pages, [{ page: 1, text: 'Downloaded course material' }]);
+  assert.ok(data.length > 0, 'pdf.js must not detach the caller buffer');
+});
+
 test('text and HTML files are extracted as flat documents', async () => {
   const text = await extractText(new TextEncoder().encode('  hello\n\nworld '), 'text/plain', 'a.txt');
   assert.deepEqual(text, [{ text: 'hello world' }]);

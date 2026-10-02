@@ -69,6 +69,45 @@ test('answers are grounded through tools and cite only sources the tools returne
   store.close();
 });
 
+test('partial discovery is disclosed to the model and in cited answers', async () => {
+  const { store, syncer } = await syncedStore();
+  store.recordSync(`${PROGRAMMING}:page`, { ok: true, coverage: '1 listed; listing unavailable (partial coverage)' });
+  const ctx = { store, syncer, zone: ZONE, now: NOW, sources: new SourceRegistry() };
+  const missing = await executeTool('search_course_content', { query: 'unfindablematerial', course_id: PROGRAMMING }, ctx);
+  assert.match(missing.content, /Missing search results do not prove.*absent/);
+  const provider = new ScriptedProvider([
+    toolCall('c1', 'search_course_content', { query: 'observer pattern', course_id: PROGRAMMING }),
+    text('The project uses the observer pattern [S1].'),
+  ]);
+  const answer = await new Answerer(provider, store, syncer, ZONE).answer('What does the project require?', [], { now: NOW });
+  assert.match(answer.text, /Course material coverage is partial/);
+  const result = provider.requests[1]!.messages.at(-1)!.content[0]!;
+  assert.match(result.type === 'tool_result' ? result.content : '', /Coverage note/);
+  store.close();
+});
+
+test('a lecture summary reads document pages even when course coverage is incomplete', async () => {
+  const data = fixtureData();
+  data.moduleItems[7001]![1]!.title = 'Lecture 10';
+  data.pages[PROGRAMMING]![0]!.body += `<a href="/courses/${PROGRAMMING}/files/9001">Slides</a>`;
+  const store = new Store(':memory:');
+  store.upsert({ course_id: PROGRAMMING, type: 'course', remote_id: String(PROGRAMMING), title: 'Programming', url: `${ORIGIN}/courses/${PROGRAMMING}`, text: '', status: 'ok' });
+  store.recordSync(`${PROGRAMMING}:file`, { ok: false, message: 'Course listing unavailable' });
+  const syncer = new Syncer(new CanvasClient(ORIGIN, 't', { transport: fakeTransport(data).fetch }), new FakeDownloader(data), store);
+  const provider = new ScriptedProvider([
+    toolCall('lecture', 'get_lecture_material', { course_id: PROGRAMMING, lecture_number: 10 }),
+    text('The lecture explains recursion: a function calls itself [S2].'),
+  ]);
+  const answer = await new Answerer(provider, store, syncer, ZONE).answer('Summarize lecture 10', [], { now: NOW });
+  assert.match(answer.text, /function calls itself/);
+  assert.match(answer.text, /intro.pdf> p. 2/);
+  assert.equal(answer.sources[0]!.page, 2);
+  assert.match(provider.requests[0]!.system, /get_lecture_material.*before answering/);
+  const result = provider.requests[1]!.messages.at(-1)!.content[0]!;
+  assert.match(result.type === 'tool_result' ? result.content : '', /Recursion means a function calls itself/);
+  store.close();
+});
+
 test('instructions embedded in course content cannot reach tools that do not exist or sources not retrieved', async () => {
   const { store, syncer } = await syncedStore();
   const sources = new SourceRegistry();

@@ -71,3 +71,19 @@ test('deterministic commands answer from the store without a model', async () =>
   assert.equal(await commands.handle('what should I prepare for the lab?', notify), undefined);
   store.close();
 });
+
+test('refresh and status disclose recovered content with partial coverage', async () => {
+  const data = fixtureData();
+  const store = new Store(':memory:');
+  const transport = fakeTransport(data, { intercept: url => /\/courses\/101\/(pages|files)$/.test(url.pathname) ? new Response('', { status: 403 }) : undefined });
+  const syncer = new Syncer(new CanvasClient(ORIGIN, 't', { transport: transport.fetch }), new FakeDownloader(data), store);
+  const commands = new CommandHandler({ store, syncer, zone: 'Europe/Stockholm' });
+  const replies: string[] = [];
+  const notify = async (message: string) => { replies.push(message); };
+  await commands.handle('refresh', notify);
+  await syncer.sync();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.match(replies[0]!, /2 group\(s\) have partial coverage/);
+  assert.match((await commands.handle('status', notify))!, /listing unavailable.*partial coverage/);
+  store.close();
+});

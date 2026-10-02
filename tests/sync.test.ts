@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { CanvasClient } from '../src/canvas/client.js';
 import { Syncer } from '../src/ingestion/sync.js';
 import { Store } from '../src/storage/db.js';
-import { FakeDownloader, fakeTransport, fixtureData, ORIGIN, PROGRAMMING, type FakeTransportOptions } from './fixtures/canvas.js';
+import { FakeDownloader, fakeTransport, fixtureData, ORIGIN, PROGRAMMING, tinyPdf, type FakeTransportOptions } from './fixtures/canvas.js';
 
 function setup(options: FakeTransportOptions = {}) {
   const data = fixtureData();
@@ -47,7 +47,7 @@ test('a full sync indexes every supported resource and records coverage gaps', a
   store.close();
 });
 
-test('unchanged files and pages are not fetched again, changed ones are', async () => {
+test('unchanged files are not downloaded again; pages and access flags are rechecked', async () => {
   const { data, transport, store, syncer, downloader } = setup();
   await syncer.sync();
   const downloads = downloader.downloaded.length;
@@ -55,7 +55,7 @@ test('unchanged files and pages are not fetched again, changed ones are', async 
 
   await syncer.sync();
   assert.equal(downloader.downloaded.length, downloads, 'no file re-downloaded');
-  assert.equal(pageFetches(transport.requests), pages, 'no page body re-fetched');
+  assert.equal(pageFetches(transport.requests), pages * 2, 'pages are rechecked to discover links and changed access');
 
   data.files[PROGRAMMING]![1]!.updated_at = '2026-09-25T00:00:00Z';
   data.fileBytes[9002] = new TextEncoder().encode('Mergesort splits the array in halves.');
@@ -141,4 +141,116 @@ test('concurrent sync calls share one run', async () => {
   assert.equal(a, b);
   const courseListings = transport.requests.filter((r) => new URL(r.url).pathname === '/api/v1/courses').length;
   assert.equal(courseListings, 1);
+});
+
+const denyListings = (url: URL) => {
+  if (url.pathname === `/api/v1/courses/${PROGRAMMING}/pages`) return new Response('', { status: 404 });
+  if (url.pathname === `/api/v1/courses/${PROGRAMMING}/files`) return new Response('', { status: 403 });
+  return undefined;
+};
+
+test('denied listings still index module pages, nested page links, and linked files', async () => {
+  const { data, store, syncer, transport, downloader } = setup({ intercept: denyListings });
+  data.pages[PROGRAMMING]![0]!.body += `
+    <a href="/courses/${PROGRAMMING}/pages/nested">Nested page</a>
+    <a href="https://foreign.example/files/9999">Foreign file</a>
+    <a href="/courses/999/files/9998">Other course</a>
+    <a href="/api/v1/users/self/profile">Unrelated route</a>`;
+  data.pages[PROGRAMMING]!.push({
+    page_id: 3, url: 'nested', title: 'Nested reading',
+    body: `<p>Nested material describes polymorphism.</p>
+      <a href="project-requirements">Cycle back</a>
+      <a href="/files/9002/download?verifier=UNTRUSTED">Sorting notes</a>
+      <a href="/courses/${PROGRAMMING}/files/9004">Locked file</a>`,
+  });
+  // Real Canvas uses a hyphen in this metadata field, and filenames may lack
+  // an extension. The provider's MIME type must still reach extraction.
+  data.files[PROGRAMMING]![1]!.filename = 'notes';
+  data.files[PROGRAMMING]![1]!['content-type'] = 'text/plain';
+  delete data.files[PROGRAMMING]![1]!.content_type;
+
+  const result = await syncer.sync();
+  assert.equal(result.ok, true);
+  assert.equal(store.search('observer pattern')[0]?.type, 'page');
+  assert.equal(store.search('polymorphism')[0]?.title, 'Nested reading');
+  assert.equal(store.search('quicksort pivot')[0]?.type, 'file');
+  assert.equal(store.search('recursion')[0]?.page, 2);
+  assert.deepEqual(downloader.downloaded.sort(), [9001, 9002]);
+  for (const group of ['page', 'file']) {
+    const state = store.syncStates().find(s => s.scope === `${PROGRAMMING}:${group}`)!;
+    assert.equal(state.last_error, null);
+    assert.match(state.coverage, /listing unavailable.*partial coverage/);
+  }
+  const requests = transport.requests.map(r => new URL(r.url));
+  assert.equal(requests.filter(u => u.pathname.endsWith('/pages/nested')).length, 1);
+  assert.equal(requests.filter(u => u.pathname.endsWith('/pages/project-requirements')).length, 1);
+  assert.ok(requests.some(u => u.pathname.endsWith('/files/9002')));
+  assert.ok(requests.every(u => u.origin === ORIGIN && !u.href.includes('UNTRUSTED')));
+  assert.ok(requests.every(u => !/9998|9999|users\/self/.test(u.pathname)));
+  store.close();
+});
+
+test('syllabus, assignments, and announcements seed discovery even with no modules', async () => {
+  const { data, store, syncer } = setup({ intercept: denyListings });
+  data.modules[PROGRAMMING] = [];
+  data.courses[0]!.syllabus_body = `<a href="/courses/${PROGRAMMING}/pages/project-requirements">Project</a>`;
+  data.assignments[PROGRAMMING]![0]!.description = `<a href="/courses/${PROGRAMMING}/files/9001">Slides</a>`;
+  data.announcements[PROGRAMMING]![0]!.message = `<a href="/api/v1/files/9002">Notes</a>`;
+  await syncer.sync();
+  assert.equal(store.search('observer pattern')[0]?.type, 'page');
+  assert.equal(store.search('recursion')[0]?.type, 'file');
+  assert.equal(store.search('quicksort pivot')[0]?.type, 'file');
+  store.close();
+});
+
+test('partial discovery rechecks known files, replaces obsolete PDF pages, and excludes revoked content', async () => {
+  let restricted = false;
+  let revoked = false;
+  const { data, store, syncer } = setup({ intercept: url => {
+    if (revoked && url.pathname.endsWith('/files/9002')) return new Response('', { status: 403 });
+    return restricted ? denyListings(url) : undefined;
+  } });
+  await syncer.sync();
+  assert.equal(store.search('quicksort pivot').length, 1);
+
+  restricted = true;
+  data.files[PROGRAMMING]![0]!.updated_at = '2026-09-29T00:00:00Z';
+  data.fileBytes[9001] = tinyPdf(['Updated slides discuss inheritance']);
+  await syncer.sync();
+  assert.equal(store.search('quicksort pivot').length, 1, 'known files outside the module graph are rechecked');
+  assert.equal(store.search('recursion').length, 0, 'the obsolete second PDF page is removed despite partial discovery');
+  assert.equal(store.search('inheritance')[0]?.page, 1);
+
+  revoked = true;
+  await syncer.sync();
+  assert.equal(store.search('quicksort pivot').length, 0);
+  assert.equal(store.existing(PROGRAMMING, 'file', '9002')[0]?.status, 'inaccessible');
+  assert.match(store.syncStates().find(s => s.scope === `${PROGRAMMING}:file`)!.coverage, /inaccessible 1/);
+  store.close();
+});
+
+test('a newly locked module invalidates cached linked content without downloading it', async () => {
+  const { data, store, syncer, downloader } = setup({ intercept: denyListings });
+  await syncer.sync();
+  assert.equal(store.search('recursion').length, 1);
+  const before = downloader.downloaded.length;
+  data.modules[PROGRAMMING]![0]!.state = 'locked';
+  await syncer.sync();
+  assert.equal(downloader.downloaded.length, before);
+  assert.equal(store.search('recursion').length, 0);
+  assert.equal(store.search('observer pattern').length, 0);
+  assert.equal(store.existing(PROGRAMMING, 'file', '9001')[0]?.status, 'locked');
+  store.close();
+});
+
+test('token rejection during individual file retrieval aborts discovery immediately', async () => {
+  const { store, syncer, transport } = setup({ intercept: url => {
+    if (url.pathname.endsWith('/files/9001')) return new Response('', { status: 401 });
+    return denyListings(url);
+  } });
+  const result = await syncer.sync();
+  assert.equal(result.authFailed, true);
+  assert.deepEqual(result.failedScopes, [`${PROGRAMMING}:file`]);
+  assert.ok(transport.requests.at(-1)!.url.endsWith('/files/9001'));
+  store.close();
 });

@@ -5,8 +5,8 @@ import { deadlineReport, formatInstant } from '../retrieval/deadlines.js';
 import type { Store, StoredResource } from '../storage/db.js';
 import type { ToolDefinition } from './provider.js';
 
-// The model's entire view of Canvas is the six tools below. Each one reads
-// from the local store (deadline lookups refresh assignments first), takes
+// The model's entire view of Canvas is the narrow tools below. Each one reads
+// from the local store (deadline and lecture lookups refresh first), takes
 // validated arguments, and hands back plain text. There is no tool that takes
 // a URL, a path, or a query string that reaches Canvas directly.
 
@@ -14,6 +14,7 @@ export const MAX_SOURCE_CHARS = 8_000;
 const MAX_SNIPPET_CHARS = 320;
 const MAX_ANNOUNCEMENT_CHARS = 700;
 const MAX_UNDATED = 15;
+export const MAX_LECTURE_CHARS = 60_000;
 
 export interface SourceRef {
   id: string;
@@ -88,6 +89,10 @@ const schemas = {
     query: z.string().min(2).max(300).describe('Keywords to look for. Distinctive nouns work best.'),
     course_id: courseIdSchema,
   }),
+  get_lecture_material: z.object({
+    course_id: z.number().int().positive().describe('Canvas course id from the course list.'),
+    lecture_number: z.number().int().min(1).max(999).describe('The lecture number, e.g. 10. Matches Swedish Föreläsning/F10 and English Lecture/L10 titles.'),
+  }),
   get_source: z.object({
     source_id: z.string().regex(/^S\d+$/).describe('A source id such as S3 returned by another tool.'),
   }),
@@ -124,8 +129,13 @@ export const TOOL_DEFINITIONS: ToolDefinition[] = [
     inputSchema: z.toJSONSchema(schemas.search_course_content),
   },
   {
+    name: 'get_lecture_material',
+    description: 'Read a specific lecture now: follow its module page, download linked PDFs/files, and return their text across document pages with citations. Use this for lecture summaries even if background sync or course listings are incomplete. A module title alone is insufficient for a summary.',
+    inputSchema: z.toJSONSchema(schemas.get_lecture_material),
+  },
+  {
     name: 'get_source',
-    description: 'Full text of a source previously returned by a search or listing, by its source id.',
+    description: 'Text of one source previously returned by search or listing, by its source id. For a PDF this reads one page; use get_lecture_material to read a lecture across its linked documents.',
     inputSchema: z.toJSONSchema(schemas.get_source),
   },
 ];
@@ -154,9 +164,31 @@ export async function executeTool(name: string, rawInput: unknown, ctx: ToolCont
       return getCalendarEvents(ctx, courseId, input.from as string | undefined, input.to as string | undefined);
     case 'search_course_content':
       return searchCourseContent(ctx, input.query as string, courseId);
+    case 'get_lecture_material':
+      return getLectureMaterial(ctx, courseId!, input.lecture_number as number);
     case 'get_source':
       return getSource(ctx, input.source_id as string);
   }
+}
+
+async function getLectureMaterial(ctx: ToolContext, courseId: number, lecture: number): Promise<ToolOutcome> {
+  const result = await ctx.syncer.lectureMaterials(courseId, lecture);
+  const files = result.records.filter(r => r.type === 'file');
+  const lines = [`Lecture ${lecture} in ${courseTitle(ctx, courseId)}: read on demand from accessible Canvas resources.`];
+  if (!files.length) lines.push('No readable linked document text was retrieved. The page metadata below is not the lecture content.');
+  let remaining = MAX_LECTURE_CHARS;
+  for (const row of result.records) {
+    if (remaining <= 0) { lines.push('Document text reached the reading limit; this excerpt is incomplete.'); break; }
+    const ref = ctx.sources.register(row, courseTitle(ctx, courseId));
+    const page = row.page ? `, page ${row.page}` : '';
+    const excerpt = row.text.slice(0, remaining);
+    lines.push(`[${ref.id}] ${row.title} (${row.type}${page}):\n${excerpt}`);
+    remaining -= excerpt.length;
+    if (excerpt.length < row.text.length) lines.push('This page excerpt was truncated at the reading limit.');
+  }
+  for (const note of result.notes) lines.push(`Coverage note: ${note}`);
+  if (files.length) lines.push('The linked document text above is readable even if the overall course index has partial coverage. Summarize that text, citing its PDF pages.');
+  return { content: lines.join('\n') };
 }
 
 function courseTitle(ctx: ToolContext, courseId: number): string {
@@ -230,13 +262,17 @@ function getCalendarEvents(ctx: ToolContext, courseId: number | undefined, from?
 
 function searchCourseContent(ctx: ToolContext, query: string, courseId?: number): ToolOutcome {
   const hits = ctx.store.search(query, courseId, 8);
-  if (!hits.length) return { content: 'No indexed content matched those keywords. Try different or fewer words.' };
+  const states = ctx.store.syncStates().filter(s => courseId === undefined || s.scope.startsWith(`${courseId}:`));
+  const partial = states.some(s => s.coverage.includes('partial coverage'));
+  const failed = states.some(s => s.last_error);
+  const note = partial || failed ? '\nCoverage note: course material is incomplete; some listings are unavailable, discovery was bounded, or a sync failed. Missing search results do not prove the material is absent from Canvas.' : '';
+  if (!hits.length) return { content: 'No indexed content matched those keywords. Try different or fewer words.' + note };
   const lines = hits.map((hit) => {
     const ref = ctx.sources.register(hit, courseTitle(ctx, hit.course_id));
     const page = hit.page ? `, page ${hit.page}` : '';
     return `[${ref.id}] ${hit.title} (${ref.course}, ${hit.type}${page}): ${hit.snippet.slice(0, MAX_SNIPPET_CHARS)}`;
   });
-  return { content: lines.join('\n') };
+  return { content: lines.join('\n') + note };
 }
 
 function getSource(ctx: ToolContext, sourceId: string): ToolOutcome {

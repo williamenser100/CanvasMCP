@@ -14,10 +14,16 @@
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
     "test": "LOG_LEVEL=silent tsx --test tests/*.test.ts",
-    "check": "npm run typecheck && npm run lint && npm test"
+    "check": "npm run typecheck && npm run lint && npm test",
+    "mcp": "tsx src/mcp/index.ts",
+    "mcp:http": "MCP_TRANSPORT=http tsx src/mcp/index.ts",
+    "start:mcp": "node dist/src/mcp/index.js",
+    "check:mcp": "tsx src/mcp/check.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "0.128.0",
+    "@modelcontextprotocol/node": "2.1.0",
+    "@modelcontextprotocol/server": "2.2.0",
     "@slack/bolt": "5.1.0",
     "better-sqlite3": "13.0.3",
     "cheerio": "1.2.0",
@@ -31,6 +37,7 @@
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
+    "@modelcontextprotocol/client": "2.2.0",
     "@types/better-sqlite3": "9.6.0",
     "@types/luxon": "3.7.5",
     "@types/node": "26.6.3",

@@ -165,16 +165,19 @@ export class Store {
   // Marks every row of this type (within one course, or globally for courses)
   // that was not part of a complete listing as removed. Callers invoke this
   // only after a listing succeeded, so a failed sync never removes anything.
-  reconcile(courseId: number | undefined, type: ResourceType, presentKeys: Set<string>): number {
+  reconcile(courseId: number | undefined, type: ResourceType, presentKeys: Set<string>, remoteIds?: Set<string>): number {
     const rows = this.db
       .prepare(
-        `SELECT key FROM resources WHERE type = ? AND status != 'removed' ${courseId === undefined ? '' : 'AND course_id = ?'}`,
+        `SELECT key, remote_id FROM resources WHERE type = ? AND status != 'removed' ${courseId === undefined ? '' : 'AND course_id = ?'}`,
       )
-      .all(...(courseId === undefined ? [type] : [type, courseId])) as { key: string }[];
+      .all(...(courseId === undefined ? [type] : [type, courseId])) as { key: string; remote_id: string }[];
     const markRemoved = this.db.prepare(`UPDATE resources SET status = 'removed' WHERE key = ?`);
     const dropChunks = this.db.prepare('DELETE FROM chunks WHERE key = ?');
     let removed = 0;
     for (const row of rows) {
+      // A partial discovery can replace one refreshed object's chunks, but
+      // cannot establish that an unrelated object has disappeared.
+      if (remoteIds && !remoteIds.has(row.remote_id)) continue;
       if (presentKeys.has(row.key)) continue;
       markRemoved.run(row.key);
       dropChunks.run(row.key);
@@ -190,6 +193,12 @@ export class Store {
     return this.db
       .prepare(`SELECT * FROM resources WHERE course_id = ? AND type = ? AND remote_id = ? AND status != 'removed' ORDER BY page`)
       .all(courseId, type, remoteId) as StoredResource[];
+  }
+
+  knownResources(courseId: number, type: ResourceType): { remote_id: string; title: string }[] {
+    return this.db.prepare(
+      `SELECT DISTINCT remote_id, title FROM resources WHERE course_id = ? AND type = ? AND status != 'removed'`,
+    ).all(courseId, type) as { remote_id: string; title: string }[];
   }
 
   recordSync(scope: string, outcome: { ok: true; coverage: string } | { ok: false; message: string }): void {

@@ -39,6 +39,7 @@ const APPROVED_PATHS: RegExp[] = [
   /^\/api\/v1\/courses\/\d+\/pages$/,
   /^\/api\/v1\/courses\/\d+\/pages\/[^/]+$/,
   /^\/api\/v1\/courses\/\d+\/files$/,
+  /^\/api\/v1\/courses\/\d+\/files\/\d+$/,
   /^\/api\/v1\/calendar_events$/,
 ];
 
@@ -120,7 +121,7 @@ export class CanvasClient {
   }
 
   moduleItems(courseId: number, moduleId: number): Promise<ModuleItem[]> {
-    return this.list<ModuleItem>(`/api/v1/courses/${courseId}/modules/${moduleId}/items?per_page=100`);
+    return this.list<ModuleItem>(`/api/v1/courses/${courseId}/modules/${moduleId}/items?per_page=100&include[]=content_details`);
   }
 
   pages(courseId: number): Promise<Page[]> {
@@ -133,6 +134,10 @@ export class CanvasClient {
 
   files(courseId: number): Promise<FileInfo[]> {
     return this.list<FileInfo>(`/api/v1/courses/${courseId}/files?per_page=100`);
+  }
+
+  file(courseId: number, fileId: number): Promise<FileInfo> {
+    return this.one<FileInfo>(`/api/v1/courses/${courseId}/files/${fileId}`);
   }
 
   // Canvas returns only today's events unless a range is given.

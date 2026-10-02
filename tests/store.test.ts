@@ -82,3 +82,17 @@ test('search tolerates punctuation and quotes in the question', () => {
   assert.equal(store.search('?!').length, 0);
   store.close();
 });
+
+test('partial reconciliation removes obsolete chunks only for refreshed objects', () => {
+  const store = new Store(':memory:');
+  store.upsert(course(1, 'Robotics'));
+  const file = { ...page(1, 'slides', 'Current robotics slides'), type: 'file' as const, page: 1 };
+  const oldPage = { ...file, page: 2, text: 'Obsolete kinematics material' };
+  const unvisited = { ...file, remote_id: 'unvisited', text: 'Retained dynamics material' };
+  for (const row of [file, oldPage, unvisited]) store.upsert(row);
+  store.reconcile(1, 'file', new Set([resourceKey(file)]), new Set(['slides']));
+  assert.equal(store.search('kinematics').length, 0);
+  assert.equal(store.search('dynamics').length, 1);
+  assert.equal(store.search('robotics').length, 1);
+  store.close();
+});
