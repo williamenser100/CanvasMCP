@@ -6,20 +6,18 @@ import { serveStdio } from '@modelcontextprotocol/server/stdio';
 import { CanvasClient } from '../canvas/client.js';
 import { SafeFileDownloader } from '../canvas/download.js';
 import { Syncer } from '../ingestion/sync.js';
-import { useStderrLogging } from '../logger.js';
 import { Store } from '../storage/db.js';
 import { startMcpHttp } from './http.js';
 import { createCanvasMcpServer } from './server.js';
 import { CanvasMcpService } from './service.js';
 
-useStderrLogging();
 const location = dirname(fileURLToPath(import.meta.url));
 const root = existsSync(resolve(location, '../../package.json')) ? resolve(location, '../..') : resolve(location, '../../..');
 dotenv({ path: resolve(root, '.env'), quiet: true });
 
 async function main(): Promise<void> {
   // Load config after the project .env, even when a desktop client chooses
-  // another working directory. No Slack or model credentials are required.
+  // another working directory.
   const { loadMcpConfig } = await import('./config.js');
   const config = loadMcpConfig();
   const databasePath = config.DATABASE_PATH === ':memory:' || isAbsolute(config.DATABASE_PATH) ? config.DATABASE_PATH : resolve(root, config.DATABASE_PATH);

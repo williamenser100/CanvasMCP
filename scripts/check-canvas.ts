@@ -2,8 +2,7 @@ import { CanvasClient, CanvasError, TOKEN_INVALID_MESSAGE } from '../src/canvas/
 import { ConfigError, loadCanvasConfig } from '../src/config.js';
 
 // Verifies the Canvas token without printing who the user is or which courses
-// they take. Only Canvas configuration is required, so this runs before Slack
-// or model credentials exist.
+// they take. Only Canvas configuration is required.
 let config;
 try {
   config = loadCanvasConfig();

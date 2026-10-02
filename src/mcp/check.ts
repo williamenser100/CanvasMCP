@@ -3,8 +3,8 @@ import { fileURLToPath } from 'node:url';
 import { Client } from '@modelcontextprotocol/client';
 import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
 
-// This diagnostic calls the real protocol without sending Slack messages or
-// making a model request. It reports counts only, never document text/keys.
+// This diagnostic calls the real protocol without making a model request.
+// It reports counts only, never document text/keys.
 async function check(): Promise<void> {
   const args = process.argv.slice(2);
   if (args.length !== 0 && (args.length !== 2 || !args.every(arg => /^\d+$/.test(arg)) ||

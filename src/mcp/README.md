@@ -1,6 +1,7 @@
 # Canvas MCP server
 
-The server gives an MCP host direct, read-only access to your Canvas courses and course files. The host's own model answers questions; this process does not call Anthropic or Slack.
+The server gives an MCP host direct, read-only access to your Canvas courses and course files.
+The host's own model answers questions; the server supplies the course data.
 
 ## Start locally
 
@@ -11,9 +12,15 @@ npm ci
 npm run mcp
 ```
 
-Only `CANVAS_ACCESS_TOKEN` is required in the existing project `.env`. `CANVAS_BASE_URL` defaults to `https://canvas.kth.se`; `TIMEZONE` defaults to Stockholm. No Slack tokens or model API keys are required. Environment variables override `.env`.
+Only `CANVAS_ACCESS_TOKEN` is required in the existing project `.env`.
+`CANVAS_BASE_URL` defaults to `https://canvas.kth.se`; `TIMEZONE` defaults to Stockholm.
+No model API key is required.
+Environment variables override `.env`.
 
-The default transport is stdio: a client launches the process and communicates through stdin/stdout. A terminal waiting after “Canvas MCP ready on stdio” is expected. All logs go to stderr so they cannot corrupt the protocol. `Ctrl-C` stops a manually started process.
+The default transport is stdio: a client launches the process and communicates through stdin/stdout.
+A terminal waiting after “Canvas MCP ready on stdio” is expected.
+All logs go to stderr so they cannot corrupt the protocol.
+`Ctrl-C` stops a manually started process.
 
 To test the protocol and Canvas connection without configuring a chat client:
 
@@ -25,7 +32,10 @@ npm run check:mcp -- 64209 10
 
 The check prints tool/course/document counts without printing credentials or course text.
 
-The server loads the project's `.env` and resolves a relative `DATABASE_PATH` against the project root even if a desktop client uses another working directory. It shares the existing SQLite cache with Slack by default. There is no automatic full sync on startup: course discovery is lightweight, lecture/file reads work on demand, and `refresh_cache` indexes a selected course. Unchanged documents reuse extracted text after checking current file metadata and permissions.
+The server loads the project's `.env` and resolves a relative `DATABASE_PATH` against the project root even if a desktop client uses another working directory.
+It uses the existing SQLite cache by default.
+There is no automatic full sync on startup: course discovery is lightweight, lecture/file reads work on demand, and `refresh_cache` indexes a selected course.
+Unchanged documents reuse extracted text after checking current file metadata and permissions.
 
 For a compiled deployment:
 
@@ -36,7 +46,8 @@ npm run start:mcp
 
 ## Claude Desktop / local MCP clients
 
-A local client can launch the compiled server directly. For Claude Desktop, merge this entry into `mcpServers` in `~/Library/Application Support/Claude/claude_desktop_config.json`, then restart Claude:
+A local client can launch the compiled server directly.
+For Claude Desktop, merge this entry into `mcpServers` in `~/Library/Application Support/Claude/claude_desktop_config.json`, then restart Claude:
 
 ```json
 {
@@ -50,31 +61,54 @@ A local client can launch the compiled server directly. For Claude Desktop, merg
 }
 ```
 
-Run `node -p 'process.execPath'` to find the absolute Node executable and replace the command above. Run `npm run build` first, and adjust the project path if it moves. Credentials stay in the project `.env`. Let the client launch the process; a separate terminal instance is unnecessary. Claude's local Desktop mechanism is separate from its remote web/mobile connectors. [Claude connector documentation](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp).
+Run `node -p 'process.execPath'` to find the absolute Node executable and replace the command above.
+Run `npm run build` first, and adjust the project path if it moves.
+Credentials stay in the project `.env`.
+Let the client launch the process; a separate terminal instance is unnecessary.
+Claude's local Desktop mechanism is separate from its remote web/mobile connectors. [Claude connector documentation](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp).
 
 ## ChatGPT via a private tunnel
 
-ChatGPT cannot call a terminal's stdin directly. OpenAI's Secure MCP Tunnel can forward to this stdio server without publishing it. It requires an OpenAI Platform tunnel, a runtime API key, tunnel permissions, and ChatGPT developer-mode access. After building, use the absolute Node executable and compiled server path as the tunnel's MCP command. Follow the [Secure MCP Tunnel setup](https://developers.openai.com/api/docs/guides/secure-mcp-tunnels), then connect the tunnel in [ChatGPT developer mode](https://developers.openai.com/plugins/deploy/connect-chatgpt). Account/workspace permissions determine availability.
+For ChatGPT in the browser, OpenAI's Secure MCP Tunnel can forward to this stdio server without publishing it.
+It requires an OpenAI Platform tunnel, a runtime API key, tunnel permissions, and ChatGPT developer-mode access.
+After building, use the absolute Node executable and compiled server path as the tunnel's MCP command.
+Follow the [Secure MCP Tunnel setup](https://developers.openai.com/api/docs/guides/secure-mcp-tunnels), then connect the tunnel in [ChatGPT developer mode](https://developers.openai.com/plugins/deploy/connect-chatgpt).
+Account/workspace permissions determine availability.
 
-The tunnel and ChatGPT connection are not provisioned by this repository. The implementation is ready to be launched by a local client or tunnel.
+The tunnel and ChatGPT connection are not provisioned by this repository.
+The implementation is ready to be launched by a local client or tunnel.
 
 ## Authenticated Streamable HTTP
 
-For an HTTP-capable client or a gateway, set a separate `MCP_AUTH_TOKEN` in `.env` (at least 32 characters). Generate one with `openssl rand -hex 32`; keep it private. Start:
+For an HTTP-capable client or a gateway, set a separate `MCP_AUTH_TOKEN` in `.env` (at least 32 characters).
+Generate one with `openssl rand -hex 32`; keep it private.
+Start:
 
 ```sh
 npm run mcp:http
 ```
 
-The endpoint defaults to `http://127.0.0.1:3001/mcp`. Every request requires `Authorization: Bearer <MCP_AUTH_TOKEN>`. This token is different from the Canvas token; only the server uses the Canvas token. HTTP mode refuses to start without an MCP token.
+The endpoint defaults to `http://127.0.0.1:3001/mcp`.
+Every request requires `Authorization: Bearer <MCP_AUTH_TOKEN>`.
+This token is different from the Canvas token; only the server uses the Canvas token.
+HTTP mode refuses to start without an MCP token.
 
-`MCP_HOST` and `MCP_PORT` control the listener. `MCP_ALLOWED_HOSTS` is a comma-separated hostname allowlist (without ports), defaulting to `localhost,127.0.0.1,[::1]`. `MCP_ALLOWED_ORIGINS` allows exact browser origins; an empty value rejects requests with an Origin header. Clients without an Origin header are supported. For a reverse proxy, add its hostname to the allowlist and terminate HTTPS at the proxy. Query-string tokens are not accepted.
+`MCP_HOST` and `MCP_PORT` control the listener.
+`MCP_ALLOWED_HOSTS` is a comma-separated hostname allowlist (without ports), defaulting to `localhost,127.0.0.1,[::1]`.
+`MCP_ALLOWED_ORIGINS` allows exact browser origins; an empty value rejects requests with an Origin header.
+Clients without an Origin header are supported.
+For a reverse proxy, add its hostname to the allowlist and terminate HTTPS at the proxy.
+Query-string tokens are not accepted.
 
-This mode provides static bearer authentication, not OAuth discovery/login. Clients that require OAuth, including hosted connectors with an account-linking flow, need an OAuth gateway. Hosted clients also need a reachable HTTPS endpoint or a supported private tunnel; merely running localhost HTTP does not connect ChatGPT or Claude web. Nothing is published automatically.
+This mode provides static bearer authentication, not OAuth discovery/login.
+Clients that require OAuth, including hosted connectors with an account-linking flow, need an OAuth gateway.
+Hosted clients also need a reachable HTTPS endpoint or a supported private tunnel; merely running localhost HTTP does not connect ChatGPT or Claude web.
+Nothing is published automatically.
 
 ## Tools and a first test
 
-Start with `list_courses` and choose the actual course id. Then ask the host:
+Start with `list_courses` and choose the actual course id.
+Then ask the host:
 
 > Summarize lecture 10 in reglerteknik. Use get_lecture_material to read the PDFs and cite their page numbers.
 
@@ -91,14 +125,30 @@ The server exposes:
 - `get_cache_status`: sync timestamps, failures, partial coverage and unreadable-resource counts.
 - `refresh_cache`: refresh one course with `course_id`; omit it for a full sync, which can take minutes.
 
-Use a longer client tool timeout for `refresh_cache`, particularly a full sync. There are also `canvas://courses`, `canvas://status`, and `canvas://source/{source_id}` resources, and a `summarize_lecture` prompt. Source ids persist across tool calls and client connections; citations include canonical Canvas URLs and PDF page numbers.
+Use a longer client tool timeout for `refresh_cache`, particularly a full sync.
+There are also `canvas://courses`, `canvas://status`, and `canvas://source/{source_id}` resources, and a `summarize_lecture` prompt.
+Source ids persist across tool calls and client connections; citations include canonical Canvas URLs and PDF page numbers.
 
 ## Reading and access limits
 
-PDFs with selectable text, DOCX, text/Markdown/CSV/JSON and HTML use the shared extractor. Scanned PDFs require OCR, which is not implemented. PDF extraction is limited to 300 pages and approximately two million characters; blank/scanned pages are skipped. `total_pages` is the highest extracted text page, not a guarantee about the physical document's total pages.
+PDFs with selectable text, DOCX, text/Markdown/CSV/JSON and HTML use the shared extractor.
+Scanned PDFs require OCR, which is not implemented.
+PDF extraction is limited to 300 pages and approximately two million characters; blank/scanned pages are skipped.
+`total_pages` is the highest extracted text page, not a guarantee about the physical document's total pages.
 
-A file/lecture response contains at most 60,000 text characters. If it is truncated, use `continuation.source_id` and `continuation.offset` with `read_source`, then `read_file` for later PDF pages. A source response contains at most 8,000 characters and supplies `next_offset`. Lecture discovery follows at most 12 pages and 12 files and reports gaps.
+A file/lecture response contains at most 60,000 text characters.
+If it is truncated, use `continuation.source_id` and `continuation.offset` with `read_source`, then `read_file` for later PDF pages.
+A source response contains at most 8,000 characters and supplies `next_offset`.
+Lecture discovery follows at most 12 pages and 12 files and reports gaps.
 
-Canvas page/file listings may be denied while individual module-linked resources remain readable. The server uses the existing course-scoped metadata, link discovery and safe downloader to read those resources. Partial indexing is reported explicitly. Locked/inaccessible files are not treated as readable lecture text. Cached `read_source` results are labeled as cached; `read_file` rechecks current file access. Courses removed from a successful course listing cannot be read from the cache.
+Canvas page/file listings may be denied while individual module-linked resources remain readable.
+The server uses the existing course-scoped metadata, link discovery and safe downloader to read those resources.
+Partial indexing is reported explicitly.
+Locked/inaccessible files are not treated as readable lecture text.
+Cached `read_source` results are labeled as cached; `read_file` rechecks current file access.
+Courses removed from a successful course listing cannot be read from the cache.
 
-Tools accept validated ids, keywords and dates. They do not accept arbitrary URLs or local filesystem paths. Canvas writes, grades, submissions, video/audio and external tools that require another login are outside this server's scope. Restart after replacing a rejected Canvas token.
+Tools accept validated ids, keywords and dates.
+They do not accept arbitrary URLs or local filesystem paths.
+Canvas writes, grades, submissions, video/audio and external tools that require another login are outside this server's scope.
+Restart after replacing a rejected Canvas token.

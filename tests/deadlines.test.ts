@@ -3,23 +3,33 @@ import { test } from 'node:test';
 import { DateTime } from 'luxon';
 import { CanvasClient } from '../src/canvas/client.js';
 import { Syncer } from '../src/ingestion/sync.js';
-import { assignmentsDue, deadlineReport, formatInstant, weekWindow } from '../src/retrieval/deadlines.js';
-import { courseCodesIn, matchCourses } from '../src/retrieval/courses.js';
+import { CanvasMcpService } from '../src/mcp/service.js';
+import { assignmentsDue, deadlineReport } from '../src/retrieval/deadlines.js';
 import { Store } from '../src/storage/db.js';
 import { FakeDownloader, fakeTransport, fixtureData, ORIGIN, PROGRAMMING } from './fixtures/canvas.js';
 
 const ZONE = 'Europe/Stockholm';
 
-test('the week window is Monday to Monday in Stockholm and survives DST changes', () => {
-  const spring = weekWindow(DateTime.fromISO('2026-03-29T12:00:00', { zone: ZONE }));
+function range(from: string, to: string) {
+  const data = fixtureData();
+  const store = new Store(':memory:');
+  try {
+    const canvas = new CanvasClient(ORIGIN, 't', { transport: fakeTransport(data).fetch });
+    const syncer = new Syncer(canvas, new FakeDownloader(data), store);
+    return new CanvasMcpService(canvas, syncer, store, ZONE).range(from, to);
+  } finally { store.close(); }
+}
+
+test('MCP inclusive date ranges respect Stockholm daylight saving changes', () => {
+  const spring = range('2026-03-23', '2026-03-29');
   assert.equal(spring.start.toISO(), '2026-03-23T00:00:00.000+01:00');
   assert.equal(spring.end.toISO(), '2026-03-30T00:00:00.000+02:00');
   assert.equal(spring.end.diff(spring.start, 'hours').hours, 167);
 
-  const autumn = weekWindow(DateTime.fromISO('2026-10-25T12:00:00', { zone: ZONE }));
+  const autumn = range('2026-10-19', '2026-10-25');
   assert.equal(autumn.end.diff(autumn.start, 'hours').hours, 169);
 
-  const sunday = weekWindow(DateTime.fromISO('2026-10-04T23:30:00', { zone: ZONE }));
+  const sunday = range('2026-09-28', '2026-10-04');
   assert.equal(sunday.start.toISODate(), '2026-09-28');
 });
 
@@ -32,7 +42,7 @@ test('due dates are compared against Stockholm midnight, and undated assignments
   add('monday-start', '2026-10-04T22:00:00Z'); // Monday 00:00 Stockholm, next week
   add('undated', null);
 
-  const { start, end } = weekWindow(DateTime.fromISO('2026-09-30T10:00:00', { zone: ZONE }));
+  const { start, end } = range('2026-09-28', '2026-10-04');
   assert.deepEqual(
     assignmentsDue(store, 1, start, end).map((a) => a.title),
     ['sunday-late'],
@@ -41,7 +51,7 @@ test('due dates are compared against Stockholm midnight, and undated assignments
     store.assignments(1).filter((a) => !a.due_at).map((a) => a.title),
     ['undated'],
   );
-  assert.equal(formatInstant('2026-10-04T21:59:00Z', ZONE), 'Sun 4 Oct 2026 23:59');
+  assert.equal(DateTime.fromISO('2026-10-04T21:59:00Z').setZone(ZONE).toISO(), '2026-10-04T23:59:00.000+02:00');
   store.close();
 });
 
@@ -55,7 +65,7 @@ test('deadline reports refresh first and label courses whose refresh failed', as
   const syncer = new Syncer(new CanvasClient(ORIGIN, 't', { transport: transport.fetch }), new FakeDownloader(data), store);
   await syncer.sync();
 
-  const { start, end } = weekWindow(DateTime.fromISO('2026-09-30T10:00:00', { zone: ZONE }));
+  const { start, end } = range('2026-09-28', '2026-10-04');
   const fresh = await deadlineReport(store, syncer, undefined, start, end);
   assert.deepEqual(
     fresh.dated.map((a) => a.title),
@@ -75,22 +85,5 @@ test('deadline reports refresh first and label courses whose refresh failed', as
   );
   assert.equal(stale.stale.length, 1);
   assert.ok(stale.stale[0]!.lastSuccess);
-  store.close();
-});
-
-test('course references are matched by code or full title', () => {
-  const store = new Store(':memory:');
-  store.upsert({ course_id: 1, type: 'course', remote_id: '1', title: 'DD1337 HT26 Programmering', url: 'https://c/1', text: '', status: 'ok' });
-  store.upsert({ course_id: 2, type: 'course', remote_id: '2', title: 'SF1624 Algebra och geometri', url: 'https://c/2', text: '', status: 'ok' });
-  assert.deepEqual(courseCodesIn('what is due in dd1337 and SF1624?'), ['DD1337', 'SF1624']);
-  assert.deepEqual(
-    matchCourses(store.courses(), 'next lab in dd1337').map((c) => c.course_id),
-    [1],
-  );
-  assert.deepEqual(
-    matchCourses(store.courses(), 'the algebra och geometri exam').map((c) => c.course_id),
-    [2],
-  );
-  assert.equal(matchCourses(store.courses(), 'anything due?').length, 0);
   store.close();
 });

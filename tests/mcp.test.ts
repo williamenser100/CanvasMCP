@@ -171,7 +171,7 @@ test('MCP HTTP guards credentials, host and origin; authenticated SDK client can
   assert.match(JSON.stringify(result.sources), /Recursion means/);
 });
 
-test('npm MCP entrypoint speaks clean stdio from another cwd without Slack or Anthropic credentials', async t => {
+test('MCP entrypoint speaks clean stdio from another cwd with only Canvas credentials', async t => {
   const directory = mkdtempSync(join(tmpdir(), 'canvas-mcp-test-'));
   const database = join(directory, 'cache.sqlite');
   const store = new Store(database);
@@ -183,7 +183,7 @@ test('npm MCP entrypoint speaks clean stdio from another cwd without Slack or An
     args: ['--import', resolve('node_modules/tsx/dist/loader.mjs'), resolve('src/mcp/index.ts')], cwd: directory, stderr: 'pipe',
     env: { ...Object.fromEntries(Object.entries(process.env).filter((entry): entry is [string, string] => entry[1] !== undefined)),
       CANVAS_BASE_URL: ORIGIN, CANVAS_ACCESS_TOKEN: 'stdio-dummy-token', DATABASE_PATH: database, MCP_TRANSPORT: 'stdio',
-      SLACK_BOT_TOKEN: '', SLACK_APP_TOKEN: '', ANTHROPIC_API_KEY: '', LOG_LEVEL: 'info' } });
+      LOG_LEVEL: 'info' } });
   let stderr = '';
   transport.stderr?.on('data', bytes => { stderr += String(bytes); });
   t.after(async () => { await client.close(); rmSync(directory, { recursive: true, force: true }); });

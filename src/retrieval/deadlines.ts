@@ -2,18 +2,6 @@ import { DateTime } from 'luxon';
 import { isAuthError, type Syncer } from '../ingestion/sync.js';
 import type { Store, StoredResource } from '../storage/db.js';
 
-// Monday 00:00 to the following Monday 00:00 in the user's zone. Luxon does
-// the daylight saving arithmetic, so the week around a DST change is 167 or
-// 169 hours long rather than being shifted by an hour.
-export function weekWindow(now: DateTime): { start: DateTime; end: DateTime } {
-  const start = now.startOf('week');
-  return { start, end: start.plus({ weeks: 1 }) };
-}
-
-export function formatInstant(iso: string, zone: string): string {
-  return DateTime.fromISO(iso, { setZone: true }).setZone(zone).toFormat('ccc d LLL yyyy HH:mm');
-}
-
 export interface DeadlineReport {
   dated: StoredResource[];
   undated: StoredResource[];
