@@ -3,6 +3,7 @@ import { CanvasError, type CanvasClient } from '../canvas/client.js';
 import { isAuthError, type Syncer } from '../ingestion/sync.js';
 import { deadlineReport } from '../retrieval/deadlines.js';
 import { resourceKey, type Resource, type Store, type StoredResource } from '../storage/db.js';
+import { HomeFileWriter, LocalFileError, validateFilename } from './files.js';
 
 export const MAX_READING_CHARS = 60_000;
 export const MAX_SOURCE_CHARS = 8_000;
@@ -11,7 +12,7 @@ const COURSE_TTL_MS = 5 * 60_000;
 export class McpInputError extends Error {}
 
 export function publicError(error: unknown): string {
-  if (error instanceof McpInputError) return error.message;
+  if (error instanceof McpInputError || error instanceof LocalFileError) return error.message;
   if (error instanceof CanvasError && error.kind === 'auth') return 'Canvas rejected the access token. Update CANVAS_ACCESS_TOKEN and restart the MCP server.';
   if (error instanceof CanvasError && error.kind === 'forbidden') return 'Canvas denied access to this resource. An MCP server cannot grant additional Canvas permissions.';
   return 'The Canvas operation failed. Retry, or inspect get_cache_status for freshness and coverage.';
@@ -20,7 +21,8 @@ export function publicError(error: unknown): string {
 // One retrieval service and SQLite store per process, shared across MCP
 // requests. Source ids are database keys, never per-chat S1/S2 handles.
 export class CanvasMcpService {
-  constructor(readonly canvas: CanvasClient, readonly syncer: Syncer, readonly store: Store, readonly zone: string) {}
+  constructor(readonly canvas: CanvasClient, readonly syncer: Syncer, readonly store: Store, readonly zone: string,
+    private readonly fileWriter = new HomeFileWriter()) {}
 
   async ensureCourses(force = false): Promise<string[]> {
     const state = this.store.syncStates().find(s => s.scope === 'courses');
@@ -143,6 +145,41 @@ export class CanvasMcpService {
         totalPages >= fromPage + pageCount ? fromPage + pageCount : null,
       ...result, unreadable,
       limitations: 'Selectable text only; scanned/empty PDFs require OCR, which is not provided. Extraction is bounded to 300 PDF pages and 2 million characters.' };
+  }
+
+  private async saveFile(courseId: number, fileId: number, directory: string, filename?: string) {
+    const { file, bytes } = await this.syncer.downloadFile(courseId, fileId);
+    const name = validateFilename(filename ?? file.filename ?? file.display_name);
+    return { course_id: courseId, file_id: fileId, filename: name,
+      ...await this.fileWriter.save(directory, name, bytes),
+      url: this.canvas.canonicalUrl(`/courses/${courseId}/files/${fileId}`) };
+  }
+
+  async downloadFile(courseId: number, fileId: number, destination: string, filename?: string) {
+    if (filename !== undefined) validateFilename(filename);
+    const notes = await this.requireCourse(courseId);
+    const directory = await this.fileWriter.directory(destination);
+    return { ...await this.saveFile(courseId, fileId, directory, filename), notes };
+  }
+
+  async downloadFiles(courseId: number, fileIds: number[], destination: string) {
+    const notes = await this.requireCourse(courseId);
+    const directory = await this.fileWriter.directory(destination);
+    const results = [];
+    let stopped = false;
+    // Bound memory to one file and avoid flooding Canvas with a large batch.
+    for (const fileId of fileIds) {
+      try {
+        if (stopped) throw new McpInputError('Not attempted because Canvas rejected the access token. Restart after updating CANVAS_ACCESS_TOKEN.');
+        results.push({ status: 'downloaded' as const, ...await this.saveFile(courseId, fileId, directory) });
+      } catch (error) {
+        results.push({ file_id: fileId, status: 'failed' as const, error: publicError(error) });
+        if (isAuthError(error)) stopped = true;
+      }
+    }
+    const downloaded = results.filter(r => r.status === 'downloaded').length;
+    return { course_id: courseId, destination_dir: directory, downloaded_count: downloaded,
+      failed_count: results.length - downloaded, results, notes };
   }
 
   async assignments(courseId: number | undefined, from?: string, to?: string) {

@@ -1,6 +1,6 @@
 # Canvas MCP server
 
-The server gives an MCP host direct, read-only access to your Canvas courses and course files.
+The server gives an MCP host direct, read-only access to your Canvas courses and course files, plus tools to save original files locally under your home folder.
 The host's own model answers questions; the server supplies the course data.
 
 ## Start locally
@@ -54,7 +54,7 @@ For Claude Desktop, merge this entry into `mcpServers` in `~/Library/Application
   "mcpServers": {
     "canvas": {
       "command": "/absolute/path/to/node",
-      "args": ["/Users/williamenser/CanvasChatter/dist/src/mcp/index.js"],
+      "args": ["/Users/williamenser/CanvasMCP/dist/src/mcp/index.js"],
       "env": { "MCP_TRANSPORT": "stdio" }
     }
   }
@@ -118,6 +118,8 @@ The server exposes:
 - `get_course_modules`: current module titles, page slugs, file ids, and lock flags.
 - `get_lecture_material`: find a numbered lecture, follow its module pages, and read linked PDFs now.
 - `read_file`: read a Canvas file by course/file id, with `from_page` and `page_count` (default 10, maximum 20).
+- `download_file`: save original bytes using `course_id`, `file_id`, `destination_dir`, and an optional `filename`; returns an absolute `path`, `filename`, `size` in bytes, and a Canvas citation.
+- `download_files`: save up to 100 distinct `file_ids` in one call; returns `downloaded_count`, `failed_count`, and per-file results with paths/sizes or errors.
 - `search_course_content`: keyword search over cached course text with stable source ids and snippets.
 - `read_source`: read cached source text and continue long sources using `next_offset`.
 - `get_assignments`: refresh deadlines before returning them; `from`/`to` are inclusive dates in `TIMEZONE`.
@@ -128,6 +130,26 @@ The server exposes:
 Use a longer client tool timeout for `refresh_cache`, particularly a full sync.
 There are also `canvas://courses`, `canvas://status`, and `canvas://source/{source_id}` resources, and a `summarize_lecture` prompt.
 Source ids persist across tool calls and client connections; citations include canonical Canvas URLs and PDF page numbers.
+
+## Saving original files
+
+For example, call `download_file` with actual course/file ids and `destination_dir: "~/Desktop/KTH/Reglerteknik/Gamla tentor"`.
+Omit `filename` to preserve Canvas's filename, or provide a single filename without path separators.
+For a batch, pass `file_ids` to `download_files` and use a longer client tool timeout.
+Downloads run sequentially, with at most one file buffered at a time and the existing 20 MB limit per file.
+Original bytes are saved without text extraction, so scanned PDFs and other binary files can be downloaded.
+They do not populate the text cache.
+
+Paths refer to the server computer's filesystem, including when called through HTTP or a tunnel.
+Only absolute paths and `~/` paths inside that computer's user home folder are accepted.
+Missing folders are created, but symlinks outside home and filenames containing paths are refused.
+Downloaded files have private permissions and are published only after all bytes have been written.
+Existing files, including symlinks, are never overwritten.
+If filenames collide, choose another destination or retry `download_file` with a custom filename.
+Batch results retain successful paths when individual files fail; a rejected token stops further network requests and reports the remaining files as failed.
+
+Canvas remains read-only, but these two tools advertise `readOnlyHint: false` because they write local files.
+Run `npm run build` and fully quit and reopen Claude Desktop after updating a compiled installation so it discovers the new tools.
 
 ## Reading and access limits
 
@@ -149,6 +171,7 @@ Cached `read_source` results are labeled as cached; `read_file` rechecks current
 Courses removed from a successful course listing cannot be read from the cache.
 
 Tools accept validated ids, keywords and dates.
-They do not accept arbitrary URLs or local filesystem paths.
-Canvas writes, grades, submissions, video/audio and external tools that require another login are outside this server's scope.
+They do not accept arbitrary URLs; download destinations are restricted to the server user's home folder.
+Canvas writes, grades, submissions and external tools that require another login are outside this server's scope.
+Video/audio files can be saved with the download tools, but their contents are not extracted or transcribed.
 Restart after replacing a rejected Canvas token.

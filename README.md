@@ -1,7 +1,7 @@
 # CanvasChatter
 
 A read-only MCP server for KTH Canvas that runs on your Mac.
-Connect an MCP client to read course information, search cached material, and retrieve lecture PDFs with page citations.
+Connect an MCP client to read course information, search cached material, retrieve lecture PDFs with page citations, and save original course files to your Mac.
 The client's model answers questions using the tools; the server does not require a model API key.
 
 ## Setup
@@ -63,6 +63,8 @@ See [MCP setup and client configuration](src/mcp/README.md) for local client con
 - `get_course_modules`: read current modules and their page slugs, file ids, and lock flags.
 - `get_lecture_material`: find a numbered lecture and read its linked documents on demand.
 - `read_file`: read a Canvas file directly, with PDF page ranges and citations.
+- `download_file`: save an original Canvas file under your home folder, optionally using a custom filename.
+- `download_files`: save up to 100 files in one call, with individual paths, sizes, and errors.
 - `search_course_content`: search the local SQLite full-text index.
 - `read_source`: read a cached source, with continuation offsets for long text.
 - `get_assignments`: refresh assignment deadlines before returning them.
@@ -73,6 +75,36 @@ See [MCP setup and client configuration](src/mcp/README.md) for local client con
 
 There are also course, cache-status, and source resources, plus a `summarize_lecture` prompt.
 Source ids remain stable across requests and client connections.
+
+### Download original files
+
+Use `download_file(course_id, file_id, destination_dir, filename?)` to save original bytes, including scanned PDFs and other files that cannot be extracted as text.
+For example:
+
+```json
+{
+  "course_id": 64209,
+  "file_id": 123456,
+  "destination_dir": "~/Desktop/KTH/Reglerteknik/Gamla tentor",
+  "filename": "tenta.pdf"
+}
+```
+
+Replace the ids with actual values from your course material.
+Omit `filename` to use Canvas's filename.
+For a batch, call `download_files` with `course_id`, `file_ids` (up to 100 distinct ids), and `destination_dir`.
+Use a longer client tool timeout for large batches.
+The batch returns `downloaded_count`, `failed_count`, and a result for every requested file, preserving successful downloads when another file fails.
+
+Destinations must be absolute paths or `~/` paths under the home folder of the computer running the server.
+Missing folders are created, and symlinks leading outside home are refused.
+Existing files are never overwritten; name collisions are reported as errors.
+Use a different folder or retry `download_file` with another filename when a name is already taken.
+Each download rechecks course/file access, uses the shared safe downloader, and allows at most 20 MB per file.
+Responses include the absolute saved path and actual size in bytes without exposing signed download URLs or credentials.
+Downloads do not extract text or update the search index.
+
+After upgrading, run `npm run build` and restart your MCP client (for example, Claude Desktop) to load the new tools.
 
 ## Retrieval and cache
 
@@ -94,13 +126,15 @@ Failed refreshes preserve earlier data with explicit freshness notes; successful
 ## Access and reading limits
 
 Canvas access uses a fixed allowlist of GET routes.
-Tools accept validated ids, keywords, and dates rather than arbitrary URLs or filesystem paths.
+Tools accept validated ids, keywords, and dates rather than arbitrary URLs.
+The download tools additionally accept local destinations restricted to the server user's home folder and write new local files.
 The Canvas token stays in the server.
 HTTP mode requires a separate MCP access token and validates host and browser-origin headers.
 
 Supported documents include selectable-text PDFs, DOCX, plain text, Markdown, CSV, JSON, and HTML.
 Scanned PDFs require OCR, which is not implemented.
-Grades, quizzes, submissions, video/audio, and external tools that require another login are outside the server's scope.
+Grades, quizzes, submissions, and external tools that require another login are outside the server's scope.
+Video/audio files can be downloaded, but their contents are not extracted or transcribed.
 
 Lecture discovery follows at most 12 linked pages and 12 files.
 File and lecture responses return at most 60,000 text characters and supply continuation information when truncated.

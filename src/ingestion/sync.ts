@@ -119,6 +119,15 @@ export class Syncer {
     return rows;
   }
 
+  // Original bytes use the same course-scoped permission check and safe
+  // downloader as text reads, without extraction or cached-text reuse.
+  async downloadFile(courseId: number, fileId: number) {
+    const file = await this.canvas.file(courseId, fileId);
+    if (file.id !== fileId) throw new CanvasError('invalid', 'Canvas returned a different file id');
+    if (file.locked_for_user) throw new CanvasError('forbidden', 'Canvas file is locked for this user');
+    return { file, bytes: await this.downloader.download(file) };
+  }
+
   // A question about one lecture must not wait behind the entire course
   // history's background sync. Discover its module links and read the actual
   // documents through the same approved client/downloader and local cache.
