@@ -165,3 +165,7 @@ src/mcp/            MCP tools, resources, startup, stdio/HTTP
 scripts/            Canvas connectivity check and build cleanup
 tests/             synthetic fixtures and regression tests
 ```
+
+## License
+
+[MIT](LICENSE)
