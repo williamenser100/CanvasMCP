@@ -3,8 +3,9 @@
 // shared when debugging without exposing anything private.
 type Fields = Record<string, string | number | boolean | null | undefined>;
 
-// LOG_LEVEL=silent turns routine output off (used by the test suite).
-const silent = process.env.LOG_LEVEL === 'silent';
+// LOG_LEVEL=silent turns routine output off. Under node --test it is off
+// unless a test asks for a level, which works the same on every shell.
+const silent = process.env.LOG_LEVEL === 'silent' || (process.env.NODE_TEST_CONTEXT !== undefined && !process.env.LOG_LEVEL);
 function line(level: string, message: string, fields?: Fields): string {
   const extra = fields ? ' ' + JSON.stringify(fields) : '';
   return `${new Date().toISOString()} ${level} ${message}${extra}`;

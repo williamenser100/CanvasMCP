@@ -35,7 +35,7 @@
     "check:canvas": "node --import tsx scripts/check-canvas.ts",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
-    "test": "LOG_LEVEL=silent node --import tsx --test tests/*.test.ts",
+    "test": "node --import tsx --test \"tests/*.test.ts\"",
     "check": "npm run typecheck && npm run lint && npm test",
     "mcp": "node --import tsx src/mcp/index.ts",
     "mcp:http": "MCP_TRANSPORT=http node --import tsx src/mcp/index.ts",
