@@ -168,7 +168,7 @@ export async function runSetup(): Promise<number> {
   const tokenPage = `${baseUrl}/profile/settings`;
   const prompt = new Prompter();
   try {
-    console.log('\nKTH Canvas for Claude - setup\n');
+    console.log('\nKTH Canvas MCP - setup\n');
     console.log('Tip: with Claude Desktop, the easiest install is the .mcpb file from');
     console.log('https://github.com/williamenser100/CanvasMCP/releases (double-click it, paste your token).\n');
     console.log('Step 1: create a Canvas access token.');

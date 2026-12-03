@@ -1,4 +1,4 @@
-# KTH Canvas for Claude
+# KTH Canvas MCP
 
 Ask Claude about your KTH Canvas courses.
 It can check what is due, read announcements, summarize lecture PDFs with page citations, search course material, and save course files to your computer.
@@ -16,7 +16,7 @@ This is a student project and is not affiliated with or endorsed by KTH.
 ### Claude Desktop (easiest)
 
 1. Download `kth-canvas-mcp-<version>.mcpb` from the [latest release](https://github.com/williamenser100/CanvasMCP/releases/latest).
-2. Double-click the file. Claude Desktop opens and asks to install **KTH Canvas**.
+2. Double-click the file. Claude Desktop opens and asks to install **KTH Canvas MCP**.
 3. Paste your [Canvas access token](#get-a-canvas-access-token) when asked, and turn the extension on.
 
 That's it: nothing else to install.
@@ -58,7 +58,7 @@ Start a new chat and ask:
 
 **"Canvas rejected the access token"**: the token expired or was deleted.
 Create a new one (see above).
-In Claude Desktop, go to Settings > Extensions > KTH Canvas > Configure and paste it.
+In Claude Desktop, go to Settings > Extensions > KTH Canvas MCP > Configure and paste it.
 Otherwise run `npx kth-canvas-mcp setup` again.
 Then restart the app.
 

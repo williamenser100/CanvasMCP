@@ -2,8 +2,8 @@
   "$schema": "../node_modules/@anthropic-ai/mcpb/dist/mcpb-manifest-v0.3.schema.json",
   "manifest_version": "0.3",
   "name": "kth-canvas-mcp",
-  "display_name": "KTH Canvas",
-  "version": "0.2.0",
+  "display_name": "KTH Canvas MCP",
+  "version": "0.2.1",
   "description": "Ask Claude about your KTH Canvas courses: deadlines, announcements, lecture PDFs with page citations, and file downloads.",
   "long_description": "Connects Claude to your own KTH Canvas account with a personal access token. Claude can list your courses, check upcoming deadlines, read announcements and calendar events, summarize lecture PDFs with page citations, search course material, and save original course files to a folder in your home directory.\n\nEverything runs on your computer. Canvas is only read, never changed, and your token is stored in your operating system's keychain. Grades, quizzes and submissions are out of scope.\n\nThis is a student project and is not affiliated with or endorsed by KTH.",
   "author": {

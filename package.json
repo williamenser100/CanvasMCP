@@ -1,6 +1,6 @@
 {
   "name": "kth-canvas-mcp",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "license": "MIT",
   "description": "Read-only KTH Canvas access for Claude and other MCP clients: courses, deadlines, lecture PDFs with page citations, and file downloads.",
   "keywords": [

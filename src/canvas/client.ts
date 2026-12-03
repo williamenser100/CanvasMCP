@@ -26,7 +26,7 @@ export class CanvasError extends Error {
 // in plain steps rather than naming environment variables first.
 function tokenSteps(origin: string): string {
   return `Create one in Canvas: open ${origin}/profile/settings, choose "New access token" under Approved integrations, and copy it. ` +
-    'In Claude Desktop, paste it under Settings > Extensions > KTH Canvas > Configure. ' +
+    'In Claude Desktop, paste it under Settings > Extensions > KTH Canvas MCP > Configure. ' +
     'Elsewhere, run "npx kth-canvas-mcp setup" or set CANVAS_ACCESS_TOKEN in your MCP client configuration. Then restart the client.';
 }
 

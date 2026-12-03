@@ -37,7 +37,7 @@ jobs:
         run: |
           bundle=$(basename dist/*.mcpb)
           gh release create "$GITHUB_REF_NAME" "dist/$bundle" \
-            --title "KTH Canvas $GITHUB_REF_NAME" \
+            --title "KTH Canvas MCP $GITHUB_REF_NAME" \
             --notes "**Claude Desktop:** download \`$bundle\` below, double-click it, and paste your Canvas access token. See the [README](https://github.com/$GITHUB_REPOSITORY#get-a-canvas-access-token) for how to get one.
 
           **Claude Code and other apps:** run \`npx kth-canvas-mcp setup\`."

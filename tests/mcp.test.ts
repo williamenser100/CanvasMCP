@@ -381,7 +381,7 @@ test('MCP entrypoint starts without a token and every tool explains how to add o
   const text = JSON.stringify(result.content);
   assert.match(text, /No Canvas access token is configured/);
   assert.match(text, new RegExp(`${ORIGIN}/profile/settings`));
-  assert.match(text, /Settings > Extensions > KTH Canvas/);
+  assert.match(text, /Settings > Extensions > KTH Canvas MCP > Configure/);
 });
 
 test('the Claude Desktop bundle manifest matches the package and the server', async t => {
