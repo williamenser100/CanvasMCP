@@ -1,16 +1,37 @@
 {
-  "name": "canvaschatter",
-  "version": "0.1.0",
-  "private": true,
+  "name": "kth-canvas-mcp",
+  "version": "0.2.0",
   "license": "MIT",
+  "description": "Read-only KTH Canvas access for Claude and other MCP clients: courses, deadlines, lecture PDFs with page citations, and file downloads.",
+  "keywords": [
+    "mcp",
+    "canvas",
+    "kth",
+    "claude",
+    "model-context-protocol"
+  ],
+  "homepage": "https://github.com/williamenser100/CanvasMCP#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/williamenser100/CanvasMCP.git"
+  },
+  "bugs": "https://github.com/williamenser100/CanvasMCP/issues",
   "type": "module",
+  "bin": {
+    "kth-canvas-mcp": "dist/src/cli.js"
+  },
+  "files": [
+    "dist/src",
+    "!dist/src/mcp/check.*",
+    "README.md"
+  ],
   "engines": {
     "node": ">=24.0.0"
   },
   "scripts": {
     "dev": "node --import tsx src/mcp/index.ts",
     "build": "node scripts/clean-build.mjs && tsc",
-    "start": "node dist/src/mcp/index.js",
+    "start": "node dist/src/cli.js",
     "check:canvas": "node --import tsx scripts/check-canvas.ts",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
@@ -19,7 +40,10 @@
     "mcp": "node --import tsx src/mcp/index.ts",
     "mcp:http": "MCP_TRANSPORT=http node --import tsx src/mcp/index.ts",
     "start:mcp": "node dist/src/mcp/index.js",
-    "check:mcp": "node --import tsx src/mcp/check.ts"
+    "check:mcp": "node --import tsx src/mcp/check.ts",
+    "prepublishOnly": "npm run check && npm run build",
+    "setup": "node --import tsx src/cli.ts setup",
+    "smoke:package": "npm run build && node --import tsx scripts/smoke-package.ts"
   },
   "dependencies": {
     "@modelcontextprotocol/node": "2.1.0",
