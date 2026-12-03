@@ -1,5 +1,5 @@
 import { createRequire } from 'node:module';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { Client } from '@modelcontextprotocol/client';
 import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
 
@@ -13,7 +13,7 @@ async function check(): Promise<void> {
   }
   const client = new Client({ name: 'canvas-connectivity-check', version: '1.0.0' });
   const transport = new StdioClientTransport({ command: process.execPath,
-    args: ['--import', createRequire(import.meta.url).resolve('tsx'), fileURLToPath(new URL('./index.ts', import.meta.url))], stderr: 'pipe',
+    args: ['--import', pathToFileURL(createRequire(import.meta.url).resolve('tsx')).href, fileURLToPath(new URL('./index.ts', import.meta.url))], stderr: 'pipe',
     env: { ...Object.fromEntries(Object.entries(process.env).filter((entry): entry is [string, string] => entry[1] !== undefined)), MCP_TRANSPORT: 'stdio' } });
   // Drain routine stderr without echoing private library messages.
   transport.stderr?.on('data', () => undefined);

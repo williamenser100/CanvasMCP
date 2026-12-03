@@ -47,12 +47,16 @@ Storage uses the built-in `node:sqlite` with FTS5, so there are no native module
 
 1. Bump `version` in both `package.json` and `bundle/manifest.json` (a test fails if they differ).
 2. Commit, then tag and push: `git tag v0.3.0 && git push origin v0.3.0`.
-3. The Release workflow runs the checks, publishes to npm, and creates a GitHub Release with the `.mcpb` attached.
+3. The Release workflow runs the checks and creates a GitHub Release with the `.mcpb` attached.
+   If npm publishing is turned on, it then publishes the package to npm.
 
-Before the first release:
+To turn on npm publishing:
 
 - Publish once by hand (`npm login`, then `npm publish --access public`), because npm can only set up trusted publishing for a package that exists.
-- On npmjs.com, add this repository's `release.yml` workflow as a trusted publisher for `kth-canvas-mcp`. Alternatively, add an `NPM_TOKEN` repository secret.
+- On npmjs.com, add this repository's `release.yml` workflow as a trusted publisher for `kth-canvas-mcp`, or add an `NPM_TOKEN` repository secret.
+- Set the repository variable `NPM_PUBLISH` to `true` (Settings > Secrets and variables > Actions > Variables).
+
+Until the package is on npm, `npx kth-canvas-mcp` does not work, but the Claude Desktop bundle does.
 
 ## Layout
 

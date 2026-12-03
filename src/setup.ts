@@ -1,7 +1,7 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { accessSync, chmodSync, constants, copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { delimiter, dirname, join } from 'node:path';
+import { delimiter, dirname, join, posix } from 'node:path';
 import { createInterface } from 'node:readline';
 import { Writable } from 'node:stream';
 import { CanvasClient, CanvasError } from './canvas/client.js';
@@ -46,7 +46,8 @@ export function serverEntry(token: string, baseUrl: string, platform: NodeJS.Pla
   if (baseUrl !== DEFAULT_BASE_URL) env.CANVAS_BASE_URL = baseUrl;
   const npxArgs = ['-y', `${APP_ID}@latest`];
   if (platform === 'win32') return { command: 'cmd', args: ['/c', 'npx', ...npxArgs], env };
-  return { command: join(bin, 'npx'), args: npxArgs, env: { ...env, PATH: `${bin}:/usr/local/bin:/usr/bin:/bin` } };
+  // macOS and Linux paths, whichever system computes the entry.
+  return { command: posix.join(bin, 'npx'), args: npxArgs, env: { ...env, PATH: `${bin}:/usr/local/bin:/usr/bin:/bin` } };
 }
 
 // Adds or replaces only this server's entry and keeps everything else in the

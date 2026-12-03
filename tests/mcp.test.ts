@@ -4,6 +4,7 @@ import { request } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { test } from 'node:test';
+import { pathToFileURL } from 'node:url';
 import { Client, InMemoryTransport, StreamableHTTPClientTransport, type CallToolResult } from '@modelcontextprotocol/client';
 import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
 import { CanvasClient, CanvasError } from '../src/canvas/client.js';
@@ -121,12 +122,14 @@ test('MCP downloads original binary bytes into new home folders and supports a f
   const first = output(await connection.client.callTool({ name: 'download_file', arguments: {
     course_id: PROGRAMMING, file_id: 9001, destination_dir: '~/Desktop/KTH/Gamla tentor', filename: 'Tenta åäö.pdf',
   } }));
-  assert.equal(first.path, join(realpathSync(home), 'Desktop/KTH/Gamla tentor/Tenta åäö.pdf'));
+  // The native realpath also expands Windows 8.3 short names (RUNNER~1), as the server does.
+  assert.equal(first.path, join(realpathSync.native(home), 'Desktop', 'KTH', 'Gamla tentor', 'Tenta åäö.pdf'));
   assert.equal(first.filename, 'Tenta åäö.pdf');
   assert.equal(first.size, 8);
   assert.equal(first.url, `${ORIGIN}/courses/${PROGRAMMING}/files/9001`);
   assert.deepEqual(readFileSync(first.path as string), Buffer.from(env.data.fileBytes[9001]!));
-  assert.equal(statSync(first.path as string).mode & 0o777, 0o600);
+  // Windows has no POSIX permission bits; files there inherit the user profile's ACL.
+  if (process.platform !== 'win32') assert.equal(statSync(first.path as string).mode & 0o777, 0o600);
   assert.doesNotMatch(JSON.stringify(first), /SECRET|verifier|fixture-token/);
   const second = output(await connection.client.callTool({ name: 'download_file', arguments: {
     course_id: PROGRAMMING, file_id: 9002, destination_dir: home,
@@ -347,7 +350,7 @@ test('MCP entrypoint speaks clean stdio from another cwd with only Canvas creden
   store.close();
   const client = new Client({ name: 'stdio-tests', version: '1' });
   const transport = new StdioClientTransport({ command: process.execPath,
-    args: ['--import', resolve('node_modules/tsx/dist/loader.mjs'), resolve('src/mcp/index.ts')], cwd: directory, stderr: 'pipe',
+    args: ['--import', pathToFileURL(resolve('node_modules/tsx/dist/loader.mjs')).href, resolve('src/mcp/index.ts')], cwd: directory, stderr: 'pipe',
     env: { ...Object.fromEntries(Object.entries(process.env).filter((entry): entry is [string, string] => entry[1] !== undefined)),
       CANVAS_BASE_URL: ORIGIN, CANVAS_ACCESS_TOKEN: 'stdio-dummy-token', DATABASE_PATH: database, MCP_TRANSPORT: 'stdio',
       LOG_LEVEL: 'info' } });
@@ -367,7 +370,7 @@ test('MCP entrypoint starts without a token and every tool explains how to add o
   const env = Object.fromEntries(Object.entries(process.env).filter((entry): entry is [string, string] => entry[1] !== undefined));
   delete env.CANVAS_ACCESS_TOKEN;
   const transport = new StdioClientTransport({ command: process.execPath,
-    args: ['--import', resolve('node_modules/tsx/dist/loader.mjs'), resolve('src/mcp/index.ts')], cwd: directory, stderr: 'pipe',
+    args: ['--import', pathToFileURL(resolve('node_modules/tsx/dist/loader.mjs')).href, resolve('src/mcp/index.ts')], cwd: directory, stderr: 'pipe',
     // An empty value overrides any token in a developer's project .env.
     env: { ...env, CANVAS_ACCESS_TOKEN: '', CANVAS_BASE_URL: ORIGIN, DATABASE_PATH: join(directory, 'cache.sqlite'), MCP_TRANSPORT: 'stdio' } });
   transport.stderr?.on('data', () => undefined);
