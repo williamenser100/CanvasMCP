@@ -1,207 +1,97 @@
-# CanvasChatter
+# KTH Canvas for Claude
 
-A read-only MCP server for KTH Canvas that runs on your Mac.
-Connect an MCP client to read course information, search cached material, retrieve lecture PDFs with page citations, and save original course files to your Mac.
-The client's model answers questions using the tools; the server does not require a model API key.
+Ask Claude about your KTH Canvas courses.
+It can check what is due, read announcements, summarize lecture PDFs with page citations, search course material, and save course files to your computer.
 
-## Setup
+> "What is due this week?"
+> "Summarize lecture 10 in Reglerteknik and cite the slides."
+> "Download all old exams from the Mekanik course to ~/Desktop/KTH/Mekanik."
 
-Use Node 24 or newer (`nvm use` reads `.nvmrc`).
-Install the pinned dependencies:
+Everything runs on your own computer.
+Canvas is only read, never changed.
+This is a student project and is not affiliated with or endorsed by KTH.
 
-```sh
-npm ci
-```
+## Install
 
-### Set up your `.env` file
+### Claude Desktop (easiest)
 
-The `.env` file stores your Canvas access token and local settings.
-For the default local setup, only `CANVAS_ACCESS_TOKEN` needs to be filled in.
+1. Download `kth-canvas-mcp-<version>.mcpb` from the [latest release](https://github.com/williamenser100/CanvasMCP/releases/latest).
+2. Double-click the file. Claude Desktop opens and asks to install **KTH Canvas**.
+3. Paste your [Canvas access token](#get-a-canvas-access-token) when asked, and turn the extension on.
 
-1. In a terminal, open the project folder and create your local configuration:
+That's it: nothing else to install.
+Claude Desktop stores the token in your system keychain.
 
-   ```sh
-   cp -n .env.example .env
-   chmod 600 .env
-   ```
+### Claude Code, Cursor and other apps
 
-   `cp -n` preserves an existing `.env` when upgrading.
-
-2. Open [KTH Canvas settings](https://canvas.kth.se/profile/settings), find **Approved Integrations**, and choose **New Access Token** if your account offers that option.
-   Give the token a name such as `CanvasMCP`, set an expiration date, generate it, and copy it.
-
-3. Open `.env` in a text editor:
-
-   ```sh
-   nano .env
-   ```
-
-   Paste the token directly after `CANVAS_ACCESS_TOKEN=`:
-
-   ```dotenv
-   CANVAS_BASE_URL=https://canvas.kth.se
-   CANVAS_ACCESS_TOKEN=paste_your_canvas_token_here
-   DATABASE_PATH=./data/canvaschatter.sqlite
-   TIMEZONE=Europe/Stockholm
-   MCP_TRANSPORT=stdio
-   ```
-
-   Replace `paste_your_canvas_token_here` with your actual token and keep the other settings from `.env.example`.
-   In nano, press **Ctrl+O**, then **Enter** to save, and **Ctrl+X** to exit.
-
-You can leave `MCP_AUTH_TOKEN` and `MCP_ALLOWED_ORIGINS` empty for the default `stdio` setup.
-For HTTP connections, follow the [HTTP setup instructions](src/mcp/README.md).
-Keep your `.env` private; Git ignores it, so it will not be uploaded to GitHub.
-Restart the server or MCP client after changing it.
-
-### Check your setup
-
-Verify connectivity:
+You need [Node.js 24 or newer](https://nodejs.org/).
+Then run this in a terminal and follow the steps:
 
 ```sh
-npm run check:canvas
-npm run check:mcp
+npx kth-canvas-mcp setup
 ```
 
-The checks print connection status and counts without printing credentials or course text.
-To test a specific lecture, supply the course id from `list_courses` and the lecture number:
+The setup asks for your token, checks it with Canvas, and adds the server to Claude Desktop and Claude Code for you.
+For other MCP apps it prints the settings to paste in.
 
-```sh
-npm run check:mcp -- 64209 10
-```
+## Get a Canvas access token
 
-## Run
+1. Open [canvas.kth.se/profile/settings](https://canvas.kth.se/profile/settings) (Account > Settings).
+2. Scroll to **Approved integrations** and choose **+ New access token**.
+3. Write `Claude` as the purpose, pick an expiry date, and choose **Generate token**.
+4. Copy the token right away: Canvas shows it only once.
 
-For a local stdio MCP connection:
+The token gives read access to everything you can see in Canvas, so treat it like a password.
+You can delete it on the same page at any time.
 
-```sh
-npm run mcp
-```
+## Try it
 
-`npm run dev` starts the same MCP entrypoint.
-A manually launched server waits for an MCP client on stdin/stdout; routine logs go to stderr.
-Desktop clients normally launch the server themselves.
+Start a new chat and ask:
 
-For the compiled server:
+- "Which courses do I have on Canvas?"
+- "What is due in the next two weeks?"
+- "Summarize lecture 3 in my programming course."
+- "Search my courses for 'Laplace transform'."
+- "Save the lab instructions from course X to ~/Documents/KTH."
 
-```sh
-npm run build
-npm start
-```
+## Troubleshooting
 
-`npm run start:mcp` remains an alias for the same compiled entrypoint.
-The build removes old generated files before compiling.
-Existing client configurations pointing to `dist/src/mcp/index.js` continue to work.
-See [MCP setup and client configuration](src/mcp/README.md) for local client configuration, a private tunnel, and authenticated HTTP.
+**"Canvas rejected the access token"**: the token expired or was deleted.
+Create a new one (see above).
+In Claude Desktop, go to Settings > Extensions > KTH Canvas > Configure and paste it.
+Otherwise run `npx kth-canvas-mcp setup` again.
+Then restart the app.
 
-## Tools
+**Claude does not use the tools**: check that the extension is turned on (Claude Desktop: Settings > Extensions), then quit and reopen the app.
+Asking about "Canvas" or a course by name helps Claude pick the right tool.
 
-- `list_courses`: discover active courses without downloading every course file.
-- `get_course_modules`: read current modules and their page slugs, file ids, and lock flags.
-- `get_lecture_material`: find a numbered lecture and read its linked documents on demand.
-- `read_file`: read a Canvas file directly, with PDF page ranges and citations.
-- `download_file`: save an original Canvas file under your home folder, optionally using a custom filename.
-- `download_files`: save up to 100 files in one call, with individual paths, sizes, and errors.
-- `search_course_content`: search the local SQLite full-text index.
-- `read_source`: read a cached source, with continuation offsets for long text.
-- `get_assignments`: refresh assignment deadlines before returning them.
-- `get_announcements`: read recent cached announcements.
-- `get_calendar_events`: read cached course calendar events.
-- `get_cache_status`: inspect freshness, failures, and coverage gaps.
-- `refresh_cache`: index one selected course or all active courses.
+**Your account has no "New access token" button**: some accounts cannot create tokens.
+Ask KTH IT support whether personal access tokens can be enabled for you.
 
-There are also course, cache-status, and source resources, plus a `summarize_lecture` prompt.
-Source ids remain stable across requests and client connections.
+**A search finds nothing**: search uses a local index.
+Ask Claude to "refresh the cache for course X" first, or ask about a specific lecture, which is always read directly from Canvas.
 
-### Download original files
+## What it can and cannot do
 
-Use `download_file(course_id, file_id, destination_dir, filename?)` to save original bytes, including scanned PDFs and other files that cannot be extracted as text.
-For example:
+It reads courses, modules, pages, assignments and deadlines, announcements, calendar events, and files (PDF, Word, text and HTML).
+PDF answers cite page numbers.
+Files can be downloaded into folders inside your home folder; existing files are never overwritten.
 
-```json
-{
-  "course_id": 64209,
-  "file_id": 123456,
-  "destination_dir": "~/Desktop/KTH/Reglerteknik/Gamla tentor",
-  "filename": "tenta.pdf"
-}
-```
+It cannot see grades, quizzes or submissions, or tools that need a separate login.
+It cannot read scanned PDFs (no OCR) or transcribe video.
+See the [reference](docs/REFERENCE.md) for details and limits.
 
-Replace the ids with actual values from your course material.
-Omit `filename` to use Canvas's filename.
-For a batch, call `download_files` with `course_id`, `file_ids` (up to 100 distinct ids), and `destination_dir`.
-Use a longer client tool timeout for large batches.
-The batch returns `downloaded_count`, `failed_count`, and a result for every requested file, preserving successful downloads when another file fails.
+## Privacy
 
-Destinations must be absolute paths or `~/` paths under the home folder of the computer running the server.
-Missing folders are created, and symlinks leading outside home are refused.
-Existing files are never overwritten; name collisions are reported as errors.
-Use a different folder or retry `download_file` with another filename when a name is already taken.
-Each download rechecks course/file access, uses the shared safe downloader, and allows at most 20 MB per file.
-Responses include the absolute saved path and actual size in bytes without exposing signed download URLs or credentials.
-Downloads do not extract text or update the search index.
+Your token and course content stay on your computer.
+Course text is cached locally so searches are fast: in `~/Library/Application Support/kth-canvas-mcp` on macOS and `%LOCALAPPDATA%\kth-canvas-mcp` on Windows.
+Delete that folder to clear the cache.
+What you ask Claude, and the course material Claude reads to answer, is sent to Claude like any other chat.
 
-After upgrading, run `npm run build` and restart your MCP client (for example, Claude Desktop) to load the new tools.
+## For developers
 
-## Retrieval and cache
-
-The server loads `.env` from the project root even when a client chooses another working directory.
-It preserves the existing cache path, `./data/canvaschatter.sqlite`, unless `DATABASE_PATH` specifies another location.
-There is no full sync on startup.
-Course discovery refreshes a stale course list; lecture and file reads fetch their specific material immediately.
-Use `refresh_cache` with a `course_id` to prepare that course for keyword searches.
-
-Some courses deny page or file listings while individual module-linked resources remain readable.
-Discovery follows Canvas links in the syllabus, assignments, announcements, module items, and readable pages.
-It rechecks known resources when listings are unavailable and reports partial coverage.
-Missing search results do not establish that material is absent from Canvas.
-
-File reads check current metadata and access before reusing unchanged extracted text.
-PDF pages are indexed separately and retain page numbers for citations.
-Failed refreshes preserve earlier data with explicit freshness notes; successfully removed or newly locked resources are excluded from readable content.
-
-## Access and reading limits
-
-Canvas access uses a fixed allowlist of GET routes.
-Tools accept validated ids, keywords, and dates rather than arbitrary URLs.
-The download tools additionally accept local destinations restricted to the server user's home folder and write new local files.
-The Canvas token stays in the server.
-HTTP mode requires a separate MCP access token and validates host and browser-origin headers.
-
-Supported documents include selectable-text PDFs, DOCX, plain text, Markdown, CSV, JSON, and HTML.
-Scanned PDFs require OCR, which is not implemented.
-Grades, quizzes, submissions, and external tools that require another login are outside the server's scope.
-Video/audio files can be downloaded, but their contents are not extracted or transcribed.
-
-Lecture discovery follows at most 12 linked pages and 12 files.
-File and lecture responses return at most 60,000 text characters and supply continuation information when truncated.
-Source reads return at most 8,000 characters at a time.
-The extractor processes at most 300 PDF pages and approximately two million text characters.
-See the [reading limits](src/mcp/README.md#reading-and-access-limits) for pagination details.
-
-If Canvas rejects the token, replace `CANVAS_ACCESS_TOKEN` and restart the server or client connection.
-The cache contains private course text, so protect its backups as well as `.env`.
-
-## Development
-
-```sh
-npm run check
-npm run build
-```
-
-Checks cover type checking, lint, and synthetic Canvas/MCP tests without real credentials.
-Protocol tests exercise local stdio and authenticated HTTP, alongside pagination, denied-listing fallbacks, cache reconciliation, permission changes, deadline timezone boundaries, input validation, and PDF citations.
-
-```text
-src/config.ts       shared Canvas configuration
-src/canvas/         read-only API client and safe downloads
-src/ingestion/      discovery, sync orchestration, document extraction
-src/storage/        SQLite cache, full-text index, sync state
-src/retrieval/      deadline windows and lecture matching
-src/mcp/            MCP tools, resources, startup, stdio/HTTP
-scripts/            Canvas connectivity check and build cleanup
-tests/             synthetic fixtures and regression tests
-```
+See [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) for running from source, tests, building the bundle, and releasing.
+[docs/REFERENCE.md](docs/REFERENCE.md) covers every tool, configuration variable, and the authenticated HTTP mode.
 
 ## License
 
