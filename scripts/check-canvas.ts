@@ -1,4 +1,4 @@
-import { CanvasClient, CanvasError, TOKEN_INVALID_MESSAGE } from '../src/canvas/client.js';
+import { CanvasClient, CanvasError } from '../src/canvas/client.js';
 import { ConfigError, loadCanvasConfig } from '../src/config.js';
 
 // Verifies the Canvas token without printing who the user is or which courses
@@ -18,7 +18,7 @@ try {
   console.log(`Canvas connection OK: ${courses.length} active course(s) visible to this token.`);
 } catch (error) {
   if (error instanceof CanvasError && error.kind === 'auth') {
-    console.error(TOKEN_INVALID_MESSAGE);
+    console.error(error.message);
   } else {
     console.error(`Canvas check failed: ${error instanceof Error ? error.message : String(error)}`);
   }

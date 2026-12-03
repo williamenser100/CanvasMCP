@@ -1,5 +1,5 @@
 import { DateTime } from 'luxon';
-import { CanvasError, type CanvasClient } from '../canvas/client.js';
+import { CanvasError, tokenMissingMessage, tokenRejectedMessage, type CanvasClient } from '../canvas/client.js';
 import { isAuthError, type Syncer } from '../ingestion/sync.js';
 import { deadlineReport } from '../retrieval/deadlines.js';
 import { resourceKey, type Resource, type Store, type StoredResource } from '../storage/db.js';
@@ -11,9 +11,13 @@ const COURSE_TTL_MS = 5 * 60_000;
 
 export class McpInputError extends Error {}
 
-export function publicError(error: unknown): string {
+// Library and Canvas error text may carry request details, so only fixed
+// messages are shown. Token problems get the steps to fix them.
+export function publicError(error: unknown, canvas: Pick<CanvasClient, 'origin' | 'hasToken'>): string {
   if (error instanceof McpInputError || error instanceof LocalFileError) return error.message;
-  if (error instanceof CanvasError && error.kind === 'auth') return 'Canvas rejected the access token. Update CANVAS_ACCESS_TOKEN and restart the MCP server.';
+  if (error instanceof CanvasError && error.kind === 'auth') {
+    return canvas.hasToken ? tokenRejectedMessage(canvas.origin) : tokenMissingMessage(canvas.origin);
+  }
   if (error instanceof CanvasError && error.kind === 'forbidden') return 'Canvas denied access to this resource. An MCP server cannot grant additional Canvas permissions.';
   return 'The Canvas operation failed. Retry, or inspect get_cache_status for freshness and coverage.';
 }
@@ -170,10 +174,10 @@ export class CanvasMcpService {
     // Bound memory to one file and avoid flooding Canvas with a large batch.
     for (const fileId of fileIds) {
       try {
-        if (stopped) throw new McpInputError('Not attempted because Canvas rejected the access token. Restart after updating CANVAS_ACCESS_TOKEN.');
+        if (stopped) throw new McpInputError('Not attempted because Canvas rejected the access token. See the error for the first failed file.');
         results.push({ status: 'downloaded' as const, ...await this.saveFile(courseId, fileId, directory) });
       } catch (error) {
-        results.push({ file_id: fileId, status: 'failed' as const, error: publicError(error) });
+        results.push({ file_id: fileId, status: 'failed' as const, error: publicError(error, this.canvas) });
         if (isAuthError(error)) stopped = true;
       }
     }

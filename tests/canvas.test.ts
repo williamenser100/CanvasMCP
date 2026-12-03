@@ -59,6 +59,16 @@ test('a rejected token stops further requests until restart', async () => {
   assert.equal(calls, 1);
 });
 
+test('a missing token fails with setup steps before any request; a rejected one says how to replace it', async () => {
+  let calls = 0;
+  const transport = (async () => { calls++; return new Response('', { status: 401 }); }) as typeof fetch;
+  await assert.rejects(new CanvasClient(ORIGIN, '', { transport }).courses(), (e: unknown) =>
+    e instanceof CanvasError && e.kind === 'auth' && /No Canvas access token/.test(e.message) && e.message.includes(`${ORIGIN}/profile/settings`));
+  assert.equal(calls, 0);
+  await assert.rejects(client(transport).courses(), (e: unknown) =>
+    e instanceof CanvasError && /expired/.test(e.message) && !e.message.includes('token-123'));
+});
+
 test('forbidden and rate limited responses are distinguished and retried appropriately', async () => {
   let attempts = 0;
   const rateLimited = (async () => {

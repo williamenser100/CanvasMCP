@@ -22,8 +22,21 @@ export class CanvasError extends Error {
   }
 }
 
-export const TOKEN_INVALID_MESSAGE =
-  'Canvas rejected the access token. Replace CANVAS_ACCESS_TOKEN in the local .env file and restart.';
+// Students read these through the chat client, so they say what to do next
+// in plain steps rather than naming environment variables first.
+function tokenSteps(origin: string): string {
+  return `Create one in Canvas: open ${origin}/profile/settings, choose "New access token" under Approved integrations, and copy it. ` +
+    'In Claude Desktop, paste it under Settings > Extensions > KTH Canvas > Configure. ' +
+    'Elsewhere, run "npx kth-canvas-mcp setup" or set CANVAS_ACCESS_TOKEN in your MCP client configuration. Then restart the client.';
+}
+
+export function tokenMissingMessage(origin: string): string {
+  return `No Canvas access token is configured. ${tokenSteps(origin)}`;
+}
+
+export function tokenRejectedMessage(origin: string): string {
+  return `Canvas rejected the access token; it may have expired or been deleted. ${tokenSteps(origin)}`;
+}
 
 // Every route the application may call, as a pattern over the URL path. The
 // list is deliberately explicit: a GET that is not here is refused before any
@@ -206,8 +219,13 @@ export class CanvasClient {
     return url;
   }
 
+  get hasToken(): boolean {
+    return this.token !== '';
+  }
+
   private async request<T>(path: string): Promise<PageResult<T>> {
-    if (this.tokenRejected) throw new CanvasError('auth', TOKEN_INVALID_MESSAGE);
+    if (!this.hasToken) throw new CanvasError('auth', tokenMissingMessage(this.origin));
+    if (this.tokenRejected) throw new CanvasError('auth', tokenRejectedMessage(this.origin));
     const url = this.approve(path);
 
     for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
@@ -228,7 +246,7 @@ export class CanvasClient {
 
       if (response.status === 401) {
         this.tokenRejected = true;
-        throw new CanvasError('auth', TOKEN_INVALID_MESSAGE);
+        throw new CanvasError('auth', tokenRejectedMessage(this.origin));
       }
       if (response.status === 403) throw new CanvasError('forbidden', 'Canvas denied access to this resource');
       if (response.status === 404) throw new CanvasError('forbidden', 'Canvas resource not found or not visible');

@@ -45,10 +45,14 @@ function output(result: CallToolResult): Record<string, unknown> {
   return result.structuredContent as Record<string, unknown>;
 }
 
-test('MCP config requires only Canvas credentials; HTTP requires a separate strong token', () => {
-  const config = loadMcpConfig({ CANVAS_ACCESS_TOKEN: 't' });
+test('MCP config needs no settings; HTTP requires a separate strong token', () => {
+  const config = loadMcpConfig({});
+  assert.equal(config.CANVAS_ACCESS_TOKEN, '');
+  assert.equal(config.CANVAS_BASE_URL, 'https://canvas.kth.se');
+  assert.equal(config.DATABASE_PATH, undefined, 'the entrypoint chooses the per-user data folder');
   assert.equal(config.MCP_TRANSPORT, 'stdio');
   assert.equal(config.TIMEZONE, 'Europe/Stockholm');
+  assert.equal(loadMcpConfig({ CANVAS_ACCESS_TOKEN: '  t  ', DATABASE_PATH: '' }).CANVAS_ACCESS_TOKEN, 't');
   assert.throws(() => loadMcpConfig({ CANVAS_ACCESS_TOKEN: 't', MCP_TRANSPORT: 'http' }), /MCP_AUTH_TOKEN/);
   assert.throws(() => loadMcpConfig({ CANVAS_ACCESS_TOKEN: 't', MCP_AUTH_TOKEN: 'short-secret' }), error =>
     error instanceof Error && !error.message.includes('short-secret'));
@@ -355,4 +359,24 @@ test('MCP entrypoint speaks clean stdio from another cwd with only Canvas creden
   assert.match(JSON.stringify(result), /Offline test course/);
   assert.match(stderr, /ready on stdio/);
   assert.doesNotMatch(stderr, /stdio-dummy-token/);
+});
+
+test('MCP entrypoint starts without a token and every tool explains how to add one', async t => {
+  const directory = mkdtempSync(join(tmpdir(), 'canvas-mcp-test-'));
+  const client = new Client({ name: 'stdio-tests', version: '1' });
+  const env = Object.fromEntries(Object.entries(process.env).filter((entry): entry is [string, string] => entry[1] !== undefined));
+  delete env.CANVAS_ACCESS_TOKEN;
+  const transport = new StdioClientTransport({ command: process.execPath,
+    args: ['--import', resolve('node_modules/tsx/dist/loader.mjs'), resolve('src/mcp/index.ts')], cwd: directory, stderr: 'pipe',
+    // An empty value overrides any token in a developer's project .env.
+    env: { ...env, CANVAS_ACCESS_TOKEN: '', CANVAS_BASE_URL: ORIGIN, DATABASE_PATH: join(directory, 'cache.sqlite'), MCP_TRANSPORT: 'stdio' } });
+  transport.stderr?.on('data', () => undefined);
+  t.after(async () => { await client.close(); rmSync(directory, { recursive: true, force: true }); });
+  await client.connect(transport);
+  const result = await client.callTool({ name: 'list_courses', arguments: {} });
+  assert.equal(result.isError, true);
+  const text = JSON.stringify(result.content);
+  assert.match(text, /No Canvas access token is configured/);
+  assert.match(text, new RegExp(`${ORIGIN}/profile/settings`));
+  assert.match(text, /Settings > Extensions > KTH Canvas/);
 });

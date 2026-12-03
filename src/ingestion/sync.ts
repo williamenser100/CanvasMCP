@@ -1,5 +1,5 @@
 import { DateTime } from 'luxon';
-import { CanvasError, TOKEN_INVALID_MESSAGE, type CanvasClient } from '../canvas/client.js';
+import { CanvasError, tokenRejectedMessage, type CanvasClient } from '../canvas/client.js';
 import type { FileDownloader } from '../canvas/download.js';
 import type { Course, FileInfo, Page } from '../canvas/types.js';
 import { matchesLecture } from '../retrieval/lectures.js';
@@ -209,7 +209,7 @@ export class Syncer {
   // kind auth) so the caller can label cached data or explain the token.
   async refreshAssignments(courseId: number): Promise<void> {
     const outcome = await this.group(courseId, 'assignment', () => this.assignmentRecords(courseId));
-    if (outcome === 'auth') throw new CanvasError('auth', TOKEN_INVALID_MESSAGE);
+    if (outcome === 'auth') throw new CanvasError('auth', tokenRejectedMessage(this.canvas.origin));
     if (outcome === 'failed') throw new Error(`Assignment refresh failed for course ${courseId}`);
   }
 

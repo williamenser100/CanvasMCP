@@ -22,7 +22,10 @@ async function check(): Promise<void> {
     const tools = await client.listTools();
     console.log(`MCP connected: ${tools.tools.length} tools available.`);
     const courses = await client.callTool({ name: 'list_courses', arguments: { refresh: true } }, { timeout: 180_000 });
-    if (courses.isError) throw new Error('Canvas course discovery failed. Check CANVAS_ACCESS_TOKEN and restart.');
+    if (courses.isError) {
+      const text = (courses.content as { type: string; text?: string }[]).find(part => part.type === 'text')?.text;
+      throw new Error(text ?? 'Canvas course discovery failed.');
+    }
     const data = courses.structuredContent as { courses: unknown[] };
     console.log(`Canvas connected: ${data.courses.length} active courses.`);
     if (args.length) {

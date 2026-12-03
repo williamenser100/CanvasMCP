@@ -5,6 +5,7 @@ import { config as dotenv } from 'dotenv';
 import { serveStdio } from '@modelcontextprotocol/server/stdio';
 import { CanvasClient } from '../canvas/client.js';
 import { SafeFileDownloader } from '../canvas/download.js';
+import { defaultDatabasePath } from '../paths.js';
 import { Syncer } from '../ingestion/sync.js';
 import { Store } from '../storage/db.js';
 import { startMcpHttp } from './http.js';
@@ -13,6 +14,9 @@ import { CanvasMcpService } from './service.js';
 
 const location = dirname(fileURLToPath(import.meta.url));
 const root = existsSync(resolve(location, '../../package.json')) ? resolve(location, '../..') : resolve(location, '../../..');
+// A project .env is a development convenience. Installed copies (the Claude
+// Desktop bundle, npx) receive settings as environment variables, which
+// always take precedence over the file.
 dotenv({ path: resolve(root, '.env'), quiet: true });
 
 async function main(): Promise<void> {
@@ -20,7 +24,9 @@ async function main(): Promise<void> {
   // another working directory.
   const { loadMcpConfig } = await import('./config.js');
   const config = loadMcpConfig();
-  const databasePath = config.DATABASE_PATH === ':memory:' || isAbsolute(config.DATABASE_PATH) ? config.DATABASE_PATH : resolve(root, config.DATABASE_PATH);
+  const configured = config.DATABASE_PATH;
+  const databasePath = !configured ? defaultDatabasePath() :
+    configured === ':memory:' || isAbsolute(configured) ? configured : resolve(root, configured);
   const store = new Store(databasePath);
   const canvas = new CanvasClient(config.CANVAS_BASE_URL, config.CANVAS_ACCESS_TOKEN);
   const syncer = new Syncer(canvas, new SafeFileDownloader(canvas.origin, config.CANVAS_ACCESS_TOKEN), store);
@@ -30,6 +36,7 @@ async function main(): Promise<void> {
     connection = config.MCP_TRANSPORT === 'http' ? await startMcpHttp(service, config) :
       await serveStdio(() => createCanvasMcpServer(service), { onerror: () => console.error('MCP transport error.') });
   } catch (error) { store.close(); throw error; }
+  if (!canvas.hasToken) console.error('No Canvas access token configured; tools will explain how to add one.');
   console.error(config.MCP_TRANSPORT === 'http' ? `Canvas MCP listening on http://${config.MCP_HOST}:${config.MCP_PORT}/mcp` : 'Canvas MCP ready on stdio.');
   let stopping = false;
   async function stop(): Promise<void> {
