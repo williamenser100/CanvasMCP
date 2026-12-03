@@ -10,12 +10,12 @@
     "claude",
     "model-context-protocol"
   ],
-  "homepage": "https://github.com/williamenser100/CanvasMCP#readme",
+  "homepage": "https://github.com/williamenser100/KTH-Canvas-MCP#readme",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/williamenser100/CanvasMCP.git"
+    "url": "git+https://github.com/williamenser100/KTH-Canvas-MCP.git"
   },
-  "bugs": "https://github.com/williamenser100/CanvasMCP/issues",
+  "bugs": "https://github.com/williamenser100/KTH-Canvas-MCP/issues",
   "type": "module",
   "bin": {
     "kth-canvas-mcp": "dist/src/cli.js"

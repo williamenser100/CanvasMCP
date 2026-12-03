@@ -15,7 +15,7 @@ This is a student project and is not affiliated with or endorsed by KTH.
 
 ### Claude Desktop (easiest)
 
-1. Download `kth-canvas-mcp-<version>.mcpb` from the [latest release](https://github.com/williamenser100/CanvasMCP/releases/latest).
+1. Download `kth-canvas-mcp-<version>.mcpb` from the [latest release](https://github.com/williamenser100/KTH-Canvas-MCP/releases/latest).
 2. Double-click the file. Claude Desktop opens and asks to install **KTH Canvas MCP**.
 3. Paste your [Canvas access token](#get-a-canvas-access-token) when asked, and turn the extension on.
 

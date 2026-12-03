@@ -12,10 +12,10 @@
   },
   "repository": {
     "type": "git",
-    "url": "https://github.com/williamenser100/CanvasMCP"
+    "url": "https://github.com/williamenser100/KTH-Canvas-MCP"
   },
-  "homepage": "https://github.com/williamenser100/CanvasMCP#readme",
-  "support": "https://github.com/williamenser100/CanvasMCP/issues",
+  "homepage": "https://github.com/williamenser100/KTH-Canvas-MCP#readme",
+  "support": "https://github.com/williamenser100/KTH-Canvas-MCP/issues",
   "icon": "icon.png",
   "server": {
     "type": "node",
