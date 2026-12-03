@@ -1,3 +1,4 @@
+import { existsSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 
@@ -14,4 +15,14 @@ export function defaultDataDir(platform: NodeJS.Platform = process.platform, env
 
 export function defaultDatabasePath(): string {
   return join(defaultDataDir(), 'cache.sqlite');
+}
+
+// package.json sits two folders above the compiled dist/src and one above
+// src when running from source.
+export function packageVersion(): string {
+  for (const candidate of ['../../package.json', '../package.json']) {
+    const url = new URL(candidate, import.meta.url);
+    if (existsSync(url)) return (JSON.parse(readFileSync(url, 'utf8')) as { version: string }).version;
+  }
+  return '0.0.0';
 }

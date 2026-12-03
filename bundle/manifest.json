@@ -1,0 +1,76 @@
+{
+  "$schema": "../node_modules/@anthropic-ai/mcpb/dist/mcpb-manifest-v0.3.schema.json",
+  "manifest_version": "0.3",
+  "name": "kth-canvas-mcp",
+  "display_name": "KTH Canvas",
+  "version": "0.2.0",
+  "description": "Ask Claude about your KTH Canvas courses: deadlines, announcements, lecture PDFs with page citations, and file downloads.",
+  "long_description": "Connects Claude to your own KTH Canvas account with a personal access token. Claude can list your courses, check upcoming deadlines, read announcements and calendar events, summarize lecture PDFs with page citations, search course material, and save original course files to a folder in your home directory.\n\nEverything runs on your computer. Canvas is only read, never changed, and your token is stored in your operating system's keychain. Grades, quizzes and submissions are out of scope.\n\nThis is a student project and is not affiliated with or endorsed by KTH.",
+  "author": {
+    "name": "William Ensér",
+    "url": "https://github.com/williamenser100"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/williamenser100/CanvasMCP"
+  },
+  "homepage": "https://github.com/williamenser100/CanvasMCP#readme",
+  "support": "https://github.com/williamenser100/CanvasMCP/issues",
+  "icon": "icon.png",
+  "server": {
+    "type": "node",
+    "entry_point": "dist/src/cli.js",
+    "mcp_config": {
+      "command": "node",
+      "args": ["${__dirname}/dist/src/cli.js"],
+      "env": {
+        "CANVAS_ACCESS_TOKEN": "${user_config.canvas_token}",
+        "CANVAS_BASE_URL": "${user_config.canvas_url}"
+      }
+    }
+  },
+  "user_config": {
+    "canvas_token": {
+      "type": "string",
+      "title": "Canvas access token",
+      "description": "In Canvas, open Account > Settings (canvas.kth.se/profile/settings), choose \"+ New access token\" under Approved integrations, then paste the token here.",
+      "sensitive": true,
+      "required": true
+    },
+    "canvas_url": {
+      "type": "string",
+      "title": "Canvas address",
+      "description": "Only change this if your school does not use canvas.kth.se.",
+      "default": "https://canvas.kth.se",
+      "required": false
+    }
+  },
+  "tools": [
+    { "name": "list_courses", "description": "List your active Canvas courses." },
+    { "name": "get_course_modules", "description": "Read a course's modules, pages and files." },
+    { "name": "get_lecture_material", "description": "Find a numbered lecture and read its PDFs with page citations." },
+    { "name": "read_file", "description": "Read a Canvas file (PDF, DOCX, text) with page citations." },
+    { "name": "download_file", "description": "Save a Canvas file to a folder in your home directory." },
+    { "name": "download_files", "description": "Save up to 100 Canvas files at once." },
+    { "name": "search_course_content", "description": "Search indexed course material." },
+    { "name": "read_source", "description": "Read a search result in full." },
+    { "name": "get_assignments", "description": "Upcoming deadlines, refreshed from Canvas." },
+    { "name": "get_announcements", "description": "Recent course announcements." },
+    { "name": "get_calendar_events", "description": "Course calendar events." },
+    { "name": "get_cache_status", "description": "How fresh and complete the local index is." },
+    { "name": "refresh_cache", "description": "Index a course so it can be searched." }
+  ],
+  "prompts": [
+    {
+      "name": "summarize_lecture",
+      "description": "Summarize a numbered lecture from its PDFs, with page citations.",
+      "arguments": ["course", "lecture_number"],
+      "text": "Summarize lecture ${arguments.lecture_number} in ${arguments.course}. Resolve the course with list_courses, call get_lecture_material, and read the returned document text before answering. Cite Canvas URLs and PDF page numbers."
+    }
+  ],
+  "keywords": ["kth", "canvas", "lms", "student", "lectures", "deadlines"],
+  "compatibility": {
+    "platforms": ["darwin", "win32"],
+    "runtimes": { "node": ">=24.0.0" }
+  }
+}

@@ -380,3 +380,24 @@ test('MCP entrypoint starts without a token and every tool explains how to add o
   assert.match(text, new RegExp(`${ORIGIN}/profile/settings`));
   assert.match(text, /Settings > Extensions > KTH Canvas/);
 });
+
+test('the Claude Desktop bundle manifest matches the package and the server', async t => {
+  const manifest = JSON.parse(readFileSync(resolve('bundle/manifest.json'), 'utf8')) as {
+    version: string; tools: { name: string }[]; prompts: { name: string }[];
+    server: { entry_point: string; mcp_config: { env: Record<string, string> } }; user_config: Record<string, { sensitive?: boolean }>;
+  };
+  const pkg = JSON.parse(readFileSync(resolve('package.json'), 'utf8')) as { version: string; bin: Record<string, string> };
+  assert.equal(manifest.version, pkg.version);
+  assert.equal(manifest.server.entry_point, pkg.bin['kth-canvas-mcp']);
+  assert.equal(manifest.server.mcp_config.env.CANVAS_ACCESS_TOKEN, '${user_config.canvas_token}');
+  assert.equal(manifest.user_config.canvas_token?.sensitive, true, 'the token is stored in the OS keychain');
+
+  const env = setup();
+  const connection = await connect(env.service);
+  t.after(async () => { await connection.close(); env.store.close(); });
+  assert.equal(connection.client.getServerVersion()?.version, pkg.version);
+  const { tools } = await connection.client.listTools();
+  assert.deepEqual(manifest.tools.map(tool => tool.name).sort(), tools.map(tool => tool.name).sort());
+  const { prompts } = await connection.client.listPrompts();
+  assert.deepEqual(manifest.prompts.map(prompt => prompt.name), prompts.map(prompt => prompt.name));
+});
