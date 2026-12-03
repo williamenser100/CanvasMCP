@@ -1,8 +1,23 @@
 import { createHash } from 'node:crypto';
 import { chmodSync, mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
-import Database from 'better-sqlite3';
+import type { DatabaseSync, SQLInputValue } from 'node:sqlite';
 import { chunkText } from '../ingestion/extract.js';
+
+// node:sqlite is built into Node, so the server ships without a native module
+// and runs on the Node runtime bundled with Claude Desktop on every platform.
+// Node prints an ExperimentalWarning the first time it loads; that warning is
+// noise in client logs, so it is filtered here and only here before loading.
+function loadSqlite(): typeof import('node:sqlite') {
+  const emit = process.emitWarning;
+  process.emitWarning = ((warning: string | Error, ...rest: unknown[]) => {
+    if (String(warning).includes('SQLite')) return;
+    return (emit as (...args: unknown[]) => void).call(process, warning, ...rest);
+  }) as typeof process.emitWarning;
+  try { return process.getBuiltinModule('node:sqlite'); }
+  finally { process.emitWarning = emit; }
+}
+const { DatabaseSync: Database } = loadSqlite();
 
 export type ResourceType = 'course' | 'assignment' | 'announcement' | 'page' | 'module' | 'file' | 'calendar';
 
@@ -93,7 +108,8 @@ export function resourceKey(r: Pick<Resource, 'course_id' | 'type' | 'remote_id'
 }
 
 export class Store {
-  readonly db: Database.Database;
+  private readonly db: DatabaseSync;
+  private depth = 0;
 
   constructor(path: string) {
     if (path !== ':memory:') {
@@ -101,24 +117,47 @@ export class Store {
     }
     this.db = new Database(path);
     if (path !== ':memory:') chmodSync(path, 0o600);
-    this.db.pragma('journal_mode = WAL');
+    this.db.exec('PRAGMA journal_mode = WAL');
     this.db.exec(SCHEMA);
+  }
+
+  // Rows come back as plain objects so callers can compare and spread them
+  // like any other value.
+  private all<T>(sql: string, ...params: SQLInputValue[]): T[] {
+    return this.db.prepare(sql).all(...params).map(row => ({ ...row }) as T);
+  }
+
+  private one<T>(sql: string, ...params: SQLInputValue[]): T | undefined {
+    const row = this.db.prepare(sql).get(...params);
+    return row ? ({ ...row } as T) : undefined;
   }
 
   close(): void {
     this.db.close();
   }
 
+  // Nested calls become savepoints, so an inner failure rolls back only its
+  // own writes and the outer transaction decides what is committed.
   transaction<T>(work: () => T): T {
-    return this.db.transaction(work)();
+    const savepoint = `s${this.depth}`;
+    this.db.exec(this.depth === 0 ? 'BEGIN' : `SAVEPOINT ${savepoint}`);
+    this.depth++;
+    try {
+      const result = work();
+      this.depth--;
+      this.db.exec(this.depth === 0 ? 'COMMIT' : `RELEASE ${savepoint}`);
+      return result;
+    } catch (error) {
+      this.depth--;
+      this.db.exec(this.depth === 0 ? 'ROLLBACK' : `ROLLBACK TO ${savepoint}; RELEASE ${savepoint}`);
+      throw error;
+    }
   }
 
   upsert(resource: Resource): void {
     const key = resourceKey(resource);
     const hash = createHash('sha256').update(resource.text).digest('hex');
-    const prior = this.db.prepare('SELECT hash, status FROM resources WHERE key = ?').get(key) as
-      | { hash: string; status: ResourceStatus }
-      | undefined;
+    const prior = this.one<{ hash: string; status: ResourceStatus }>('SELECT hash, status FROM resources WHERE key = ?', key);
 
     this.db
       .prepare(
@@ -166,11 +205,10 @@ export class Store {
   // that was not part of a complete listing as removed. Callers invoke this
   // only after a listing succeeded, so a failed sync never removes anything.
   reconcile(courseId: number | undefined, type: ResourceType, presentKeys: Set<string>, remoteIds?: Set<string>): number {
-    const rows = this.db
-      .prepare(
-        `SELECT key, remote_id FROM resources WHERE type = ? AND status != 'removed' ${courseId === undefined ? '' : 'AND course_id = ?'}`,
-      )
-      .all(...(courseId === undefined ? [type] : [type, courseId])) as { key: string; remote_id: string }[];
+    const rows = this.all<{ key: string; remote_id: string }>(
+      `SELECT key, remote_id FROM resources WHERE type = ? AND status != 'removed' ${courseId === undefined ? '' : 'AND course_id = ?'}`,
+      ...(courseId === undefined ? [type] : [type, courseId]),
+    );
     const markRemoved = this.db.prepare(`UPDATE resources SET status = 'removed' WHERE key = ?`);
     const dropChunks = this.db.prepare('DELETE FROM chunks WHERE key = ?');
     let removed = 0;
@@ -190,15 +228,14 @@ export class Store {
   // page). Used to skip re-downloading content whose remote timestamp is
   // unchanged.
   existing(courseId: number, type: ResourceType, remoteId: string): StoredResource[] {
-    return this.db
-      .prepare(`SELECT * FROM resources WHERE course_id = ? AND type = ? AND remote_id = ? AND status != 'removed' ORDER BY page`)
-      .all(courseId, type, remoteId) as StoredResource[];
+    return this.all<StoredResource>(
+      `SELECT * FROM resources WHERE course_id = ? AND type = ? AND remote_id = ? AND status != 'removed' ORDER BY page`,
+      courseId, type, remoteId,
+    );
   }
 
   knownResources(courseId: number, type: ResourceType): { remote_id: string; title: string }[] {
-    return this.db.prepare(
-      `SELECT DISTINCT remote_id, title FROM resources WHERE course_id = ? AND type = ? AND status != 'removed'`,
-    ).all(courseId, type) as { remote_id: string; title: string }[];
+    return this.all<{ remote_id: string; title: string }>(`SELECT DISTINCT remote_id, title FROM resources WHERE course_id = ? AND type = ? AND status != 'removed'`, courseId, type);
   }
 
   recordSync(scope: string, outcome: { ok: true; coverage: string } | { ok: false; message: string }): void {
@@ -223,44 +260,30 @@ export class Store {
   }
 
   syncStates(): SyncState[] {
-    return this.db.prepare('SELECT * FROM sync_state ORDER BY scope').all() as SyncState[];
+    return this.all<SyncState>('SELECT * FROM sync_state ORDER BY scope');
   }
 
   courses(): StoredResource[] {
-    return this.db.prepare(`SELECT * FROM resources r WHERE type = 'course' AND status = 'ok' ORDER BY title`).all() as StoredResource[];
+    return this.all<StoredResource>(`SELECT * FROM resources r WHERE type = 'course' AND status = 'ok' ORDER BY title`);
   }
 
   course(courseId: number): StoredResource | undefined {
-    return this.db
-      .prepare(`SELECT * FROM resources r WHERE type = 'course' AND status = 'ok' AND course_id = ?`)
-      .get(courseId) as StoredResource | undefined;
+    return this.one<StoredResource>(`SELECT * FROM resources r WHERE type = 'course' AND status = 'ok' AND course_id = ?`, courseId);
   }
 
   assignments(courseId?: number): StoredResource[] {
-    return this.db
-      .prepare(
-        `SELECT * FROM resources r WHERE type = 'assignment' AND status = 'ok' AND ${ACTIVE_COURSE}
-         ${courseId === undefined ? '' : 'AND course_id = ?'} ORDER BY due_at IS NULL, due_at, title`,
-      )
-      .all(...(courseId === undefined ? [] : [courseId])) as StoredResource[];
+    return this.all<StoredResource>(`SELECT * FROM resources r WHERE type = 'assignment' AND status = 'ok' AND ${ACTIVE_COURSE}
+         ${courseId === undefined ? '' : 'AND course_id = ?'} ORDER BY due_at IS NULL, due_at, title`, ...(courseId === undefined ? [] : [courseId]));
   }
 
   announcements(courseId?: number, limit = 20): StoredResource[] {
-    return this.db
-      .prepare(
-        `SELECT * FROM resources r WHERE type = 'announcement' AND status = 'ok' AND ${ACTIVE_COURSE}
-         ${courseId === undefined ? '' : 'AND course_id = ?'} ORDER BY updated_at DESC LIMIT ?`,
-      )
-      .all(...(courseId === undefined ? [limit] : [courseId, limit])) as StoredResource[];
+    return this.all<StoredResource>(`SELECT * FROM resources r WHERE type = 'announcement' AND status = 'ok' AND ${ACTIVE_COURSE}
+         ${courseId === undefined ? '' : 'AND course_id = ?'} ORDER BY updated_at DESC LIMIT ?`, ...(courseId === undefined ? [limit] : [courseId, limit]));
   }
 
   calendarEvents(courseId: number | undefined, fromIso: string, toIso: string): StoredResource[] {
-    return this.db
-      .prepare(
-        `SELECT * FROM resources r WHERE type = 'calendar' AND status = 'ok' AND ${ACTIVE_COURSE}
-         AND start_at >= ? AND start_at < ? ${courseId === undefined ? '' : 'AND course_id = ?'} ORDER BY start_at`,
-      )
-      .all(...(courseId === undefined ? [fromIso, toIso] : [fromIso, toIso, courseId])) as StoredResource[];
+    return this.all<StoredResource>(`SELECT * FROM resources r WHERE type = 'calendar' AND status = 'ok' AND ${ACTIVE_COURSE}
+         AND start_at >= ? AND start_at < ? ${courseId === undefined ? '' : 'AND course_id = ?'} ORDER BY start_at`, ...(courseId === undefined ? [fromIso, toIso] : [fromIso, toIso, courseId]));
   }
 
   // Keyword search over indexed chunks. Terms are OR-ed and ranked with bm25,
@@ -270,27 +293,19 @@ export class Store {
     const terms = [...new Set(words.map((w) => w.toLowerCase()))].slice(0, 12).map((w) => `"${w}"`);
     if (!terms.length) return [];
     const match = terms.join(' OR ');
-    return this.db
-      .prepare(
-        `SELECT r.*, snippet(chunks, 2, '', '', '…', 30) AS snippet
+    return this.all<SearchHit>(`SELECT r.*, snippet(chunks, 2, '', '', '…', 30) AS snippet
          FROM chunks JOIN resources r ON r.key = chunks.key
          WHERE chunks MATCH ? AND r.status = 'ok' AND ${ACTIVE_COURSE} ${courseId === undefined ? '' : 'AND r.course_id = ?'}
-         ORDER BY bm25(chunks) LIMIT ?`,
-      )
-      .all(...(courseId === undefined ? [match, limit] : [match, courseId, limit])) as SearchHit[];
+         ORDER BY bm25(chunks) LIMIT ?`, ...(courseId === undefined ? [match, limit] : [match, courseId, limit]));
   }
 
   get(key: string): StoredResource | undefined {
-    return this.db.prepare(`SELECT * FROM resources r WHERE key = ? AND status = 'ok'`).get(key) as StoredResource | undefined;
+    return this.one<StoredResource>(`SELECT * FROM resources r WHERE key = ? AND status = 'ok'`, key);
   }
 
   // Count of non-ok rows per status for one course, for coverage reporting.
   gaps(courseId?: number): Record<string, number> {
-    const rows = this.db
-      .prepare(
-        `SELECT status, COUNT(*) AS n FROM resources WHERE status NOT IN ('ok', 'removed') ${courseId === undefined ? '' : 'AND course_id = ?'} GROUP BY status`,
-      )
-      .all(...(courseId === undefined ? [] : [courseId])) as { status: string; n: number }[];
+    const rows = this.all<{ status: string; n: number }>(`SELECT status, COUNT(*) AS n FROM resources WHERE status NOT IN ('ok', 'removed') ${courseId === undefined ? '' : 'AND course_id = ?'} GROUP BY status`, ...(courseId === undefined ? [] : [courseId]));
     return Object.fromEntries(rows.map((row) => [row.status, row.n]));
   }
 }

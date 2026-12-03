@@ -96,3 +96,24 @@ test('partial reconciliation removes obsolete chunks only for refreshed objects'
   assert.equal(store.search('robotics').length, 1);
   store.close();
 });
+
+test('a failed transaction rolls back, and a failed nested one rolls back only its own writes', () => {
+  const store = new Store(':memory:');
+  store.upsert(course(1, 'Robotics'));
+  assert.throws(() => store.transaction(() => {
+    store.upsert(page(1, 'lost', 'vanishing robotics notes'));
+    throw new Error('boom');
+  }), /boom/);
+  assert.equal(store.search('vanishing', 1).length, 0);
+
+  store.transaction(() => {
+    store.upsert(page(1, 'kept', 'durable robotics notes'));
+    assert.throws(() => store.transaction(() => {
+      store.upsert(page(1, 'inner', 'ephemeral robotics notes'));
+      throw new Error('inner');
+    }));
+  });
+  assert.equal(store.search('durable', 1).length, 1);
+  assert.equal(store.search('ephemeral', 1).length, 0);
+  store.close();
+});
