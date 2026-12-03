@@ -69,6 +69,7 @@
     }
   ],
   "keywords": ["kth", "canvas", "lms", "student", "lectures", "deadlines"],
+  "license": "MIT",
   "compatibility": {
     "platforms": ["darwin", "win32"],
     "runtimes": { "node": ">=24.0.0" }
