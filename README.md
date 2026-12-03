@@ -13,11 +13,48 @@ Install the pinned dependencies:
 npm ci
 ```
 
-For a fresh installation, copy `.env.example` to `.env` and fill in `CANVAS_ACCESS_TOKEN`.
-Keep an existing `.env` when upgrading.
-Open [KTH Canvas settings](https://canvas.kth.se/profile/settings), find Approved Integrations, and create an access token if your account offers that option.
-Keep `.env` private with `chmod 600 .env`.
-The default Canvas origin is `https://canvas.kth.se`, and the default timezone is `Europe/Stockholm`.
+### Set up your `.env` file
+
+The `.env` file stores your Canvas access token and local settings.
+For the default local setup, only `CANVAS_ACCESS_TOKEN` needs to be filled in.
+
+1. In a terminal, open the project folder and create your local configuration:
+
+   ```sh
+   cp -n .env.example .env
+   chmod 600 .env
+   ```
+
+   `cp -n` preserves an existing `.env` when upgrading.
+
+2. Open [KTH Canvas settings](https://canvas.kth.se/profile/settings), find **Approved Integrations**, and choose **New Access Token** if your account offers that option.
+   Give the token a name such as `CanvasMCP`, set an expiration date, generate it, and copy it.
+
+3. Open `.env` in a text editor:
+
+   ```sh
+   nano .env
+   ```
+
+   Paste the token directly after `CANVAS_ACCESS_TOKEN=`:
+
+   ```dotenv
+   CANVAS_BASE_URL=https://canvas.kth.se
+   CANVAS_ACCESS_TOKEN=paste_your_canvas_token_here
+   DATABASE_PATH=./data/canvaschatter.sqlite
+   TIMEZONE=Europe/Stockholm
+   MCP_TRANSPORT=stdio
+   ```
+
+   Replace `paste_your_canvas_token_here` with your actual token and keep the other settings from `.env.example`.
+   In nano, press **Ctrl+O**, then **Enter** to save, and **Ctrl+X** to exit.
+
+You can leave `MCP_AUTH_TOKEN` and `MCP_ALLOWED_ORIGINS` empty for the default `stdio` setup.
+For HTTP connections, follow the [HTTP setup instructions](src/mcp/README.md).
+Keep your `.env` private; Git ignores it, so it will not be uploaded to GitHub.
+Restart the server or MCP client after changing it.
+
+### Check your setup
 
 Verify connectivity:
 
